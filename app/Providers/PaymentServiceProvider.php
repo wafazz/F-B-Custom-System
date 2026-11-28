@@ -57,6 +57,7 @@ class PaymentServiceProvider extends ServiceProvider
                 'services.onsend.api_token' => $repo->get('onsend.api_token', config('services.onsend.api_token')),
                 'services.onsend.send_delay_seconds' => (int) $repo->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
                 'services.onsend.alert_recipients' => $this->decodeRecipients($repo->get('onsend.alert_recipients')),
+                'services.onsend.alert_templates' => $this->decodeTemplates($repo->get('onsend.alert_templates')),
             ]);
         } catch (Throwable) {
             // Settings table may not exist yet (during initial migrate); fall back to env.
@@ -73,6 +74,28 @@ class PaymentServiceProvider extends ServiceProvider
         $rows = json_decode((string) $json, true);
 
         return is_array($rows) ? array_values($rows) : [];
+    }
+
+    /**
+     * Stored as a JSON object keyed by threshold minutes; returns [int minutes => template].
+     *
+     * @return array<int, string>
+     */
+    protected function decodeTemplates(?string $json): array
+    {
+        $rows = json_decode((string) $json, true);
+        if (! is_array($rows)) {
+            return [];
+        }
+
+        $out = [];
+        foreach ($rows as $minutes => $text) {
+            if (is_string($text) && trim($text) !== '') {
+                $out[(int) $minutes] = $text;
+            }
+        }
+
+        return $out;
     }
 
     protected function resolveDriver(): string

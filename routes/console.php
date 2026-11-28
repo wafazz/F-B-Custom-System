@@ -15,3 +15,9 @@ Schedule::command('campaigns:dispatch')
     ->everyMinute()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/scheduler.log'));
+
+// WhatsApp reminders for open orders not completed 10, 15 and 20 minutes after placement.
+Schedule::command('orders:delay-alerts')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/scheduler.log'));

@@ -19,6 +19,16 @@ class OrderDelayAlertService
     /** @var list<int> */
     public const THRESHOLDS = [10, 15, 20];
 
+    /** Used when no custom template is saved for a threshold. */
+    public const DEFAULT_TEMPLATE = "⏰ *Order delay alert — {threshold} min*\n\n"
+        ."Order No: *{order_number}*\n"
+        ."Branch: {branch}\n"
+        ."Customer: {customer}\n"
+        ."Order type: {order_type}\n"
+        ."Status: {status}\n"
+        ."Placed: {placed_at}\n"
+        ."Not completed after: {waited_minutes} min";
+
     public function __construct(
         protected OnSendClient $client,
         protected SettingsRepository $settings,
@@ -134,16 +144,21 @@ class OrderDelayAlertService
 
         $placed = $order->created_at->timezone(config('app.timezone'))->format('d M Y, h:i A');
 
-        return implode("\n", [
-            "⏰ *Order delay alert — {$threshold} min*",
-            '',
-            'Order No: *'.$order->number.'*',
-            'Branch: '.$branchLabel,
-            'Customer: '.$customer,
-            'Order type: '.($order->order_type?->label() ?? '-'),
-            'Status: '.($order->status?->label() ?? '-'),
-            'Placed: '.$placed,
-            "Not completed after: {$waitedMinutes} min",
+        $templates = (array) config('services.onsend.alert_templates', []);
+        $template = trim((string) ($templates[$threshold] ?? ''));
+        if ($template === '') {
+            $template = self::DEFAULT_TEMPLATE;
+        }
+
+        return strtr($template, [
+            '{order_number}' => (string) $order->number,
+            '{branch}' => $branchLabel,
+            '{customer}' => $customer,
+            '{order_type}' => $order->order_type?->label() ?? '-',
+            '{status}' => $order->status?->label() ?? '-',
+            '{placed_at}' => $placed,
+            '{waited_minutes}' => (string) $waitedMinutes,
+            '{threshold}' => (string) $threshold,
         ]);
     }
 

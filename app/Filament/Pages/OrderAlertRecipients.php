@@ -4,7 +4,9 @@ namespace App\Filament\Pages;
 
 use App\Services\Settings\SettingsRepository;
 use Filament\Forms\Components\Repeater;
+use App\Services\Orders\OrderDelayAlertService;
 use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -36,8 +38,14 @@ class OrderAlertRecipients extends Page implements HasForms
     {
         $rows = json_decode((string) $settings->get('onsend.alert_recipients', '[]'), true);
 
+        $templates = json_decode((string) $settings->get('onsend.alert_templates', '{}'), true);
+        $templates = is_array($templates) ? $templates : [];
+
         $this->form->fill([
             'recipients' => is_array($rows) ? array_values($rows) : [],
+            'template_10' => $templates['10'] ?? '',
+            'template_15' => $templates['15'] ?? '',
+            'template_20' => $templates['20'] ?? '',
         ]);
     }
 
@@ -72,6 +80,26 @@ class OrderAlertRecipients extends Page implements HasForms
                             ->defaultItems(0)
                             ->collapsible(),
                     ]),
+
+                Section::make('WhatsApp message templates')
+                    ->description('One message per threshold. Leave a template empty to use the default message. Placeholders: {order_number}, {branch}, {customer}, {order_type}, {status}, {placed_at}, {waited_minutes}, {threshold}.')
+                    ->schema([
+                        Textarea::make('template_10')
+                            ->label('After 10 minutes')
+                            ->rows(6)
+                            ->maxLength(1000)
+                            ->placeholder(OrderDelayAlertService::DEFAULT_TEMPLATE),
+                        Textarea::make('template_15')
+                            ->label('After 15 minutes')
+                            ->rows(6)
+                            ->maxLength(1000)
+                            ->placeholder(OrderDelayAlertService::DEFAULT_TEMPLATE),
+                        Textarea::make('template_20')
+                            ->label('After 20 minutes')
+                            ->rows(6)
+                            ->maxLength(1000)
+                            ->placeholder(OrderDelayAlertService::DEFAULT_TEMPLATE),
+                    ]),
             ]);
     }
 
@@ -96,8 +124,25 @@ class OrderAlertRecipients extends Page implements HasForms
 
         $json = json_encode($rows, JSON_UNESCAPED_UNICODE);
 
+        // Keep only non-empty templates; blank means "use the default message".
+        $templates = [];
+        foreach ([10, 15, 20] as $minutes) {
+            $text = trim((string) ($state['template_'.$minutes] ?? ''));
+            if ($text !== '') {
+                $templates[(string) $minutes] = $text;
+            }
+        }
+        $templatesJson = json_encode((object) $templates, JSON_UNESCAPED_UNICODE);
+
         $settings->set('onsend.alert_recipients', $json);
-        config(['services.onsend.alert_recipients' => $rows]);
+        $settings->set('onsend.alert_templates', $templatesJson);
+        config([
+            'services.onsend.alert_recipients' => $rows,
+            'services.onsend.alert_templates' => array_combine(
+                array_map('intval', array_keys($templates)),
+                array_values($templates),
+            ) ?: [],
+        ]);
 
         Notification::make()
             ->title('Order alert recipients saved')

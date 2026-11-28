@@ -75,6 +75,8 @@ return [
         'send_delay_seconds' => (int) env('ONSEND_SEND_DELAY_SECONDS', 5),
         // [{phone, name}] — managed in admin: WhatsApp (OnSend) → Order alert recipients.
         'alert_recipients' => [],
+        // [threshold minutes => template text]; missing keys use the default message.
+        'alert_templates' => [],
     ],
 
     'referral' => [

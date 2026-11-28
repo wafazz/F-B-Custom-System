@@ -76,6 +76,9 @@ class OnSendSettings extends Page implements HasForms
                             ->default(5)
                             ->required(),
                     ]),
+
+                Section::make('Order delay alerts')
+                    ->description('Order delay WhatsApp alerts go to the recipients listed on the "Order alert recipients" page. They use the enable toggle above.'),
             ]);
     }
 

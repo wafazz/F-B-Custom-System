@@ -73,6 +73,8 @@ return [
         'enabled' => (bool) env('ONSEND_ENABLED', false),
         'api_token' => env('ONSEND_API_TOKEN'),
         'send_delay_seconds' => (int) env('ONSEND_SEND_DELAY_SECONDS', 5),
+        // [{phone, name}] — managed in admin: WhatsApp (OnSend) → Order alert recipients.
+        'alert_recipients' => [],
     ],
 
     'referral' => [

@@ -56,10 +56,23 @@ class PaymentServiceProvider extends ServiceProvider
                 'services.onsend.enabled' => $repo->get('onsend.enabled', config('services.onsend.enabled') ? '1' : '0') === '1',
                 'services.onsend.api_token' => $repo->get('onsend.api_token', config('services.onsend.api_token')),
                 'services.onsend.send_delay_seconds' => (int) $repo->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
+                'services.onsend.alert_recipients' => $this->decodeRecipients($repo->get('onsend.alert_recipients')),
             ]);
         } catch (Throwable) {
             // Settings table may not exist yet (during initial migrate); fall back to env.
         }
+    }
+
+    /**
+     * Stored as a JSON array of {phone, name} rows; anything unreadable becomes an empty list.
+     *
+     * @return list<array{phone: string, name?: string}>
+     */
+    protected function decodeRecipients(?string $json): array
+    {
+        $rows = json_decode((string) $json, true);
+
+        return is_array($rows) ? array_values($rows) : [];
     }
 
     protected function resolveDriver(): string

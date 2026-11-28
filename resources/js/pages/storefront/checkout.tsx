@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import StorefrontLayout from '@/layouts/storefront-layout';
 import { cartTotals, useCartStore } from '@/stores/cart-store';
 import type { BranchContext } from '@/types/menu';
@@ -79,6 +80,8 @@ export default function Checkout({
 
     const [orderType, setOrderType] = useState<OrderType>('pickup');
     const [tableNumber, setTableNumber] = useState('');
+    const [tableSheetOpen, setTableSheetOpen] = useState(false);
+    const [tableDraft, setTableDraft] = useState('');
     const [pickupMode, setPickupMode] = useState<'asap' | 'scheduled'>('asap');
     const [scheduledAt, setScheduledAt] = useState('');
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('gateway');
@@ -239,23 +242,70 @@ export default function Checkout({
                         label="Dine-in"
                         icon={<Store className="size-5" />}
                         active={orderType === 'dine_in'}
-                        onClick={() => setOrderType('dine_in')}
+                        onClick={() => {
+                            setOrderType('dine_in');
+                            setTableDraft(tableNumber);
+                            setTableSheetOpen(true);
+                        }}
                     />
                 </div>
                 {orderType === 'dine_in' && (
                     <div className="mt-3">
                         <label className="text-muted-foreground text-xs">Table number</label>
-                        <div className="border-border bg-background mt-1 flex items-center gap-2 rounded-md border px-3 py-2">
+                        {/* Read-only: the value can only be set through the table popup. */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setTableDraft(tableNumber);
+                                setTableSheetOpen(true);
+                            }}
+                            className="border-border bg-background mt-1 flex w-full items-center gap-2 rounded-md border px-3 py-2 text-left text-sm"
+                        >
                             <Hash className="text-muted-foreground size-4" />
-                            <input
-                                value={tableNumber}
-                                onChange={(e) => setTableNumber(e.target.value)}
-                                placeholder="e.g. 12"
-                                className="w-full bg-transparent text-sm outline-none"
-                            />
-                        </div>
+                            <span className={tableNumber ? '' : 'text-muted-foreground'}>
+                                {tableNumber || 'Tap to select table'}
+                            </span>
+                        </button>
                     </div>
                 )}
+
+                <Sheet open={tableSheetOpen} onOpenChange={setTableSheetOpen}>
+                    <SheetContent side="bottom" className="rounded-t-2xl">
+                        <SheetTitle className="text-base font-bold">Select table number</SheetTitle>
+                        <div className="mt-4">
+                            <label className="text-muted-foreground text-xs">Table number</label>
+                            <input
+                                autoFocus
+                                inputMode="numeric"
+                                value={tableDraft}
+                                onChange={(e) => setTableDraft(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                                placeholder="e.g. 12"
+                                className="border-border bg-background mt-1 w-full rounded-md border px-3 py-3 text-center text-2xl font-bold outline-none focus:border-amber-500"
+                            />
+                        </div>
+                        <div className="mt-5 grid grid-cols-2 gap-2">
+                            <button
+                                type="button"
+                                onClick={() => setTableSheetOpen(false)}
+                                className="border-border text-muted-foreground rounded-md border px-3 py-2.5 text-sm font-semibold"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={tableDraft.trim() === ''}
+                                onClick={() => {
+                                    setTableNumber(tableDraft.trim());
+                                    setTableSheetOpen(false);
+                                }}
+                                className="rounded-md bg-amber-500 px-3 py-2.5 text-sm font-semibold text-white disabled:opacity-40"
+                            >
+                                Confirm
+                            </button>
+                        </div>
+                    </SheetContent>
+                </Sheet>
+
                 {orderType === 'pickup' && (
                     <div className="mt-4">
                         <label className="text-muted-foreground text-xs">Pickup time</label>

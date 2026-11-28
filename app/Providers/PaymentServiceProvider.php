@@ -53,6 +53,9 @@ class PaymentServiceProvider extends ServiceProvider
                 'services.brevo.api_key' => $repo->get('brevo.api_key', config('services.brevo.api_key')),
                 'services.brevo.sender_email' => $repo->get('brevo.sender_email', config('services.brevo.sender_email')),
                 'services.brevo.sender_name' => $repo->get('brevo.sender_name', config('services.brevo.sender_name')),
+                'services.onsend.enabled' => $repo->get('onsend.enabled', config('services.onsend.enabled') ? '1' : '0') === '1',
+                'services.onsend.api_token' => $repo->get('onsend.api_token', config('services.onsend.api_token')),
+                'services.onsend.send_delay_seconds' => (int) $repo->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
             ]);
         } catch (Throwable) {
             // Settings table may not exist yet (during initial migrate); fall back to env.

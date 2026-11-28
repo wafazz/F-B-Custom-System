@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Services\Messaging\OnSendClient;
 use App\Services\Settings\SettingsRepository;
 use Filament\Forms\Components\Section;
 use Filament\Forms\Components\TextInput;
@@ -31,6 +32,8 @@ class OnSendSettings extends Page implements HasForms
 
     /** @var array<string, mixed> */
     public array $data = [];
+
+    public string $testPhone = '';
 
     public function mount(SettingsRepository $settings): void
     {
@@ -101,6 +104,57 @@ class OnSendSettings extends Page implements HasForms
                 ? 'WhatsApp fallback is enabled.'
                 : 'WhatsApp fallback is disabled. No messages will be sent.')
             ->success()
+            ->send();
+    }
+
+    /**
+     * Sends a test WhatsApp message using the SAVED settings (not unsaved form input).
+     */
+    public function sendTest(OnSendClient $client): void
+    {
+        if (! config('services.onsend.enabled')) {
+            Notification::make()
+                ->title('WhatsApp fallback is disabled')
+                ->body('Turn on "Enable WhatsApp fallback" and save before sending a test.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
+        // Digits only, country code first, no leading "+" or "0" (e.g. 60123456789).
+        $phone = preg_replace('/\D+/', '', $this->testPhone) ?? '';
+
+        if ($phone === '' || strlen($phone) < 8 || str_starts_with($phone, '0')) {
+            Notification::make()
+                ->title('Enter a valid phone number')
+                ->body('Use the country code and digits only, e.g. 60123456789.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        $message = 'Hello from Star Coffee 👋 This is a test message from your admin panel. If you can read this, OnSend is connected.';
+
+        $result = $client->sendText($phone, $message);
+
+        if ($result['ok']) {
+            Notification::make()
+                ->title('Test message sent')
+                ->body('Delivered to '.$phone.'.'
+                    .(! empty($result['message_id']) ? ' Message ID: '.$result['message_id'] : ''))
+                ->success()
+                ->send();
+
+            return;
+        }
+
+        Notification::make()
+            ->title('OnSend rejected the request'.(isset($result['status']) ? ' (HTTP '.$result['status'].')' : ''))
+            ->body($result['error'] ?? 'Unknown error. Check the OnSend dashboard for device status.')
+            ->danger()
+            ->persistent()
             ->send();
     }
 

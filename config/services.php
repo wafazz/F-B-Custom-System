@@ -69,6 +69,12 @@ return [
         'sender_name' => env('BREVO_SENDER_NAME', env('MAIL_FROM_NAME')),
     ],
 
+    'onsend' => [
+        'enabled' => (bool) env('ONSEND_ENABLED', false),
+        'api_token' => env('ONSEND_API_TOKEN'),
+        'send_delay_seconds' => (int) env('ONSEND_SEND_DELAY_SECONDS', 5),
+    ],
+
     'referral' => [
         'referrer_bonus_points' => (int) env('REFERRAL_REFERRER_BONUS', 100),
         'referee_bonus_points' => (int) env('REFERRAL_REFEREE_BONUS', 100),

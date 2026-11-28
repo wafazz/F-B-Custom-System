@@ -1,0 +1,116 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Services\Settings\SettingsRepository;
+use Filament\Forms\Components\Section;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Forms\Concerns\InteractsWithForms;
+use Filament\Forms\Contracts\HasForms;
+use Filament\Forms\Form;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+
+/**
+ * @property Form $form
+ */
+class OnSendSettings extends Page implements HasForms
+{
+    use InteractsWithForms;
+
+    protected static ?string $navigationIcon = 'heroicon-o-chat-bubble-left-right';
+
+    protected static ?string $navigationGroup = 'Settings';
+
+    protected static ?string $navigationLabel = 'WhatsApp (OnSend)';
+
+    protected static ?int $navigationSort = 6;
+
+    protected static string $view = 'filament.pages.onsend-settings';
+
+    /** @var array<string, mixed> */
+    public array $data = [];
+
+    public function mount(SettingsRepository $settings): void
+    {
+        $this->form->fill([
+            'enabled' => $settings->get('onsend.enabled', config('services.onsend.enabled') ? '1' : '0') === '1',
+            'api_token' => $settings->get('onsend.api_token', (string) config('services.onsend.api_token')),
+            'send_delay_seconds' => (int) $settings->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
+        ]);
+    }
+
+    public function form(Form $form): Form
+    {
+        return $form
+            ->statePath('data')
+            ->schema([
+                Section::make('Connection')
+                    ->description('OnSend (onsend.io) is an unofficial WhatsApp gateway. Find your API token in the OnSend dashboard after pairing your WhatsApp number.')
+                    ->schema([
+                        Toggle::make('enabled')
+                            ->label('Enable WhatsApp fallback')
+                            ->helperText('Kill-switch. When off, no WhatsApp messages are sent, even if the token is set.')
+                            ->default(false),
+                        TextInput::make('api_token')
+                            ->label('API token')
+                            ->password()
+                            ->revealable()
+                            ->helperText('Stored encrypted in the settings table. Visible only to HQ admins on this page.')
+                            ->required(),
+                    ]),
+
+                Section::make('Anti-ban pacing')
+                    ->description('Minimum delay between consecutive WhatsApp sends. OnSend recommends 3–10 seconds to reduce the risk of the number being flagged.')
+                    ->schema([
+                        TextInput::make('send_delay_seconds')
+                            ->label('Delay between sends (seconds)')
+                            ->numeric()
+                            ->integer()
+                            ->minValue(3)
+                            ->maxValue(10)
+                            ->default(5)
+                            ->required(),
+                    ]),
+            ]);
+    }
+
+    public function save(SettingsRepository $settings): void
+    {
+        $data = $this->form->getState();
+
+        $enabled = (bool) ($data['enabled'] ?? false);
+        $delay = (int) ($data['send_delay_seconds'] ?? 5);
+
+        $settings->setMany([
+            'onsend.enabled' => ['value' => $enabled ? '1' : '0'],
+            'onsend.api_token' => ['value' => $data['api_token'] ?? null, 'encrypted' => true],
+            'onsend.send_delay_seconds' => ['value' => (string) $delay],
+        ]);
+
+        config([
+            'services.onsend.enabled' => $enabled,
+            'services.onsend.api_token' => $data['api_token'] ?? null,
+            'services.onsend.send_delay_seconds' => $delay,
+        ]);
+
+        Notification::make()
+            ->title('OnSend settings saved')
+            ->body($enabled
+                ? 'WhatsApp fallback is enabled.'
+                : 'WhatsApp fallback is disabled. No messages will be sent.')
+            ->success()
+            ->send();
+    }
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return auth()->user()?->hasRole(['super_admin', 'hq_admin']) ?? false;
+    }
+
+    public static function canAccess(): bool
+    {
+        return auth()->user()?->hasRole(['super_admin', 'hq_admin']) ?? false;
+    }
+}

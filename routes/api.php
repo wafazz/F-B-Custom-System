@@ -231,6 +231,12 @@ Route::middleware(['auth:sanctum', 'pos.token'])->group(function () {
     // Walk-in
     Route::get('/pos/branches/{branch}/menu', [\App\Http\Controllers\Api\Pos\WalkInController::class, 'menu'])->name('api.pos.menu');
     Route::get('/pos/branches/{branch}/customers/search', [\App\Http\Controllers\Api\Pos\WalkInController::class, 'searchCustomers'])->name('api.pos.customers.search');
+    Route::post('/pos/branches/{branch}/guests', [\App\Http\Controllers\Api\Pos\WalkInController::class, 'storeGuest'])
+        ->middleware('throttle:30,1')
+        ->name('api.pos.guests.store');
+    Route::post('/pos/branches/{branch}/guests/{guest}/opt-out', [\App\Http\Controllers\Api\Pos\WalkInController::class, 'optOutGuest'])
+        ->middleware('throttle:30,1')
+        ->name('api.pos.guests.opt-out');
     Route::post('/pos/branches/{branch}/walk-in', [\App\Http\Controllers\Api\Pos\WalkInController::class, 'store'])
         ->middleware('throttle:60,1')
         ->name('api.pos.walk-in');

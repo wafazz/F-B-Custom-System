@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Category;
 use App\Models\CustomerTier;
+use App\Models\PosGuest;
 use App\Models\Product;
 use App\Models\User;
 use App\Services\Loyalty\LoyaltyService;
@@ -17,7 +18,9 @@ use App\Services\Orders\OrderPayload;
 use App\Services\Orders\OrderService;
 use App\Services\Pos\PosShiftService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class WalkInController extends Controller
@@ -124,7 +127,8 @@ class WalkInController extends Controller
             ->get()
             ->keyBy('user_id');
 
-        $results = $users->map(fn (User $u) => [
+        $members = $users->map(fn (User $u) => [
+            'kind' => 'member',
             'id' => $u->id,
             'name' => $u->name,
             'phone' => $u->phone,
@@ -134,7 +138,100 @@ class WalkInController extends Controller
             'tier' => $tiers->get($u->id)?->tier?->name,
         ])->values();
 
-        return response()->json(['results' => $results]);
+        // Guests are only matched on a complete phone number, so staff cannot list guest numbers by partial search.
+        $normalisedPhone = PosGuest::normalisePhone($term);
+        $guests = $normalisedPhone === null
+            ? collect()
+            : PosGuest::query()
+                ->whereNull('linked_user_id')
+                ->where('phone', $normalisedPhone)
+                ->limit(1)
+                ->get(['id', 'nickname', 'phone'])
+                ->map(fn (PosGuest $g) => [
+                    'kind' => 'guest',
+                    'id' => $g->id,
+                    'name' => $g->nickname,
+                    'phone' => $g->phone,
+                    'email' => null,
+                    'referral_code' => null,
+                    'points' => 0,
+                    'tier' => null,
+                ]);
+
+        return response()->json(['results' => $members->concat($guests)->values()]);
+    }
+
+    /**
+     * Record an unregistered walk-in guest by phone + nickname.
+     * One row per phone across all branches. If the phone is already recorded, the
+     * details are NOT returned (that would let staff read other guests' nicknames);
+     * the cashier finds the guest through the phone search instead.
+     */
+    public function storeGuest(Request $request, Branch $branch): JsonResponse
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:30'],
+            'nickname' => ['required', 'string', 'max:60'],
+            'marketing_consent' => ['required', 'boolean'],
+        ]);
+
+        $phone = PosGuest::normalisePhone($data['phone']);
+        if ($phone === null) {
+            return response()->json([
+                'message' => 'Enter a valid phone number.',
+                'errors' => ['phone' => ['Enter a valid phone number.']],
+            ], 422);
+        }
+
+        $alreadyRecorded = fn () => response()->json([
+            'message' => 'This number is already recorded. Search for it to attach the guest.',
+        ], 409);
+
+        if (PosGuest::query()->where('phone', $phone)->exists()) {
+            return $alreadyRecorded();
+        }
+
+        try {
+            $guest = PosGuest::create([
+                'phone' => $phone,
+                'nickname' => trim($data['nickname']),
+                'first_seen_branch_id' => $branch->id,
+                'marketing_consent' => (bool) $data['marketing_consent'],
+                'consented_at' => $data['marketing_consent'] ? now() : null,
+            ]);
+        } catch (UniqueConstraintViolationException) {
+            // Two requests for the same new number raced; the other one won.
+            return $alreadyRecorded();
+        }
+
+        return response()->json([
+            'guest' => [
+                'kind' => 'guest',
+                'id' => $guest->id,
+                'name' => $guest->nickname,
+                'phone' => $guest->phone,
+                'email' => null,
+                'referral_code' => null,
+                'points' => 0,
+                'tier' => null,
+            ],
+        ], 201);
+    }
+
+    /**
+     * Cashier records that a guest asked to stop WhatsApp messages.
+     * The follow-up job checks this before every send. Idempotent.
+     */
+    public function optOutGuest(Branch $branch, PosGuest $guest): JsonResponse
+    {
+        if ($guest->messages_opted_out_at === null) {
+            $guest->update(['messages_opted_out_at' => now()]);
+        }
+
+        return response()->json([
+            'guest_id' => $guest->id,
+            'messages_opted_out' => true,
+        ]);
     }
 
     /** Take a walk-in order; charges immediately and pushes it to Preparing. */
@@ -157,6 +254,7 @@ class WalkInController extends Controller
             'dine_in_table' => ['nullable', 'string', 'max:20'],
             'payment_method' => ['required', 'in:cash,card,duitnow'],
             'customer_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'pos_guest_id' => ['nullable', 'integer', 'exists:pos_guests,id'],
             'voucher_code' => ['nullable', 'string', 'max:50'],
             'notes' => ['nullable', 'string', 'max:500'],
             'lines' => ['required', 'array', 'min:1'],
@@ -169,6 +267,8 @@ class WalkInController extends Controller
 
         $cashierId = (int) $request->user()->id;
         $customerId = isset($data['customer_user_id']) ? (int) $data['customer_user_id'] : null;
+        // A registered member wins over a guest if both are sent; a guest is only recorded without a member.
+        $guestId = $customerId === null && isset($data['pos_guest_id']) ? (int) $data['pos_guest_id'] : null;
 
         try {
             $order = $service->place(new OrderPayload(
@@ -197,13 +297,22 @@ class WalkInController extends Controller
                 'payment_method' => $data['payment_method'],
                 'payment_reference' => 'WALKIN-'.$order->number,
                 'paid_at' => now(),
+                'pos_guest_id' => $guestId,
             ]);
             $service->transition($order->fresh() ?? $order, OrderStatus::Preparing);
+
+            if ($guestId !== null) {
+                PosGuest::query()->whereKey($guestId)->update([
+                    'visit_count' => DB::raw('visit_count + 1'),
+                    'last_visit_at' => now(),
+                ]);
+            }
         } catch (Throwable $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
 
         $fresh = $order->fresh(['items.modifiers', 'user', 'branch']) ?? $order;
+        $guestName = $guestId !== null ? PosGuest::query()->whereKey($guestId)->value('nickname') : null;
         $pointsEarned = $customerId
             ? (int) floor((float) $fresh->subtotal * $loyalty->multiplierFor($customerId))
             : 0;
@@ -225,7 +334,7 @@ class WalkInController extends Controller
                 'discount_amount' => (float) ($fresh->discount_amount ?? 0),
                 'voucher_code' => ($fresh->discount_amount ?? 0) > 0 ? ($data['voucher_code'] ?? null) : null,
                 'total' => (float) $fresh->total,
-                'customer_name' => $fresh->user?->name,
+                'customer_name' => $fresh->user?->name ?? $guestName,
                 'points_earned' => $pointsEarned,
                 'items' => $fresh->items->map(fn ($i) => [
                     'name' => $i->product_name,

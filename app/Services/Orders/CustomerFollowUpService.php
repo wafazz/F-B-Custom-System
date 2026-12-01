@@ -5,6 +5,7 @@ namespace App\Services\Orders;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
+use App\Models\PosGuest;
 use App\Services\Messaging\OnSendClient;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -25,6 +26,13 @@ class CustomerFollowUpService
     /** Used when no custom follow-up template is saved. */
     public const DEFAULT_TEMPLATE = 'Hi {customer}, thank you for your order *{order_number}* at {branch}! '
         ."We hope you're enjoying your drinks. We'd love to see you again soon ☕";
+
+    /**
+     * Sent to walk-in guests who did NOT consent to marketing. Transactional only:
+     * no offers, no invitation to return, and a way to stop messages.
+     */
+    public const NEUTRAL_TEMPLATE = 'Hi {customer}, thanks for your order *{order_number}* at {branch}. '
+        .'To stop receiving these messages, ask any Star Coffee cashier.';
 
     public function __construct(
         protected OnSendClient $client,
@@ -47,7 +55,11 @@ class CustomerFollowUpService
             ->where('paid_at', '<=', now()->subMinutes(self::DELAY_MINUTES))
             ->where('paid_at', '>=', now()->subHours(self::LOOKBACK_HOURS))
             ->whereNotIn('status', [OrderStatus::Cancelled->value, OrderStatus::Refunded->value])
-            ->with(['branch:id,name,code', 'user:id,name,phone'])
+            ->with([
+                'branch:id,name,code',
+                'user:id,name,phone',
+                'posGuest:id,nickname,phone,marketing_consent,messages_opted_out_at',
+            ])
             ->get();
 
         foreach ($orders as $order) {
@@ -56,14 +68,23 @@ class CustomerFollowUpService
                 continue;
             }
 
-            $recipient = $this->recipientFor($order);
+            // Walk-in guest (no registered account): use the guest's own phone and consent.
+            $guest = $order->user_id === null ? $order->posGuest : null;
+
+            if ($guest !== null && $guest->messages_opted_out_at !== null) {
+                $this->record($order->id, null, null, 'Skipped: guest asked to stop messages.');
+
+                continue;
+            }
+
+            $recipient = $guest !== null ? $this->guestRecipient($guest) : $this->recipientFor($order);
             if ($recipient === null) {
                 $this->record($order->id, null, null, 'No valid customer phone number (country code first, digits only).');
 
                 continue;
             }
 
-            $result = $this->client->sendText($recipient, $this->buildMessage($order));
+            $result = $this->client->sendText($recipient, $this->buildMessage($order, $guest));
 
             $this->record(
                 $order->id,
@@ -133,17 +154,30 @@ class CustomerFollowUpService
         return $digits;
     }
 
-    protected function buildMessage(Order $order): string
+    /** Same digit rules as recipientFor(); the guest phone is stored as +60… so the + is dropped here. */
+    protected function guestRecipient(PosGuest $guest): ?string
+    {
+        $digits = preg_replace('/\D+/', '', (string) $guest->phone) ?? '';
+
+        return strlen($digits) < 8 ? null : $digits;
+    }
+
+    protected function buildMessage(Order $order, ?PosGuest $guest = null): string
     {
         $snapshot = $order->customer_snapshot ?? [];
-        $name = trim((string) ($snapshot['name'] ?? $order->user?->name ?? ''));
+        $name = trim((string) ($snapshot['name'] ?? $order->user?->name ?? $guest?->nickname ?? ''));
 
         $branch = $order->branch;
         $branchLabel = $branch?->name ?? 'Star Coffee';
 
-        $template = trim((string) config('services.onsend.followup_template', ''));
-        if ($template === '') {
-            $template = self::DEFAULT_TEMPLATE;
+        // Guests without marketing consent only get the transactional message.
+        if ($guest !== null && ! $guest->marketing_consent) {
+            $template = self::NEUTRAL_TEMPLATE;
+        } else {
+            $template = trim((string) config('services.onsend.followup_template', ''));
+            if ($template === '') {
+                $template = self::DEFAULT_TEMPLATE;
+            }
         }
 
         return strtr($template, [

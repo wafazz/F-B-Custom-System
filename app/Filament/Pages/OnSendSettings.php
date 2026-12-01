@@ -3,8 +3,10 @@
 namespace App\Filament\Pages;
 
 use App\Services\Messaging\OnSendClient;
+use App\Services\Orders\CustomerFollowUpService;
 use App\Services\Settings\SettingsRepository;
 use Filament\Forms\Components\Section;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -41,6 +43,8 @@ class OnSendSettings extends Page implements HasForms
             'enabled' => $settings->get('onsend.enabled', config('services.onsend.enabled') ? '1' : '0') === '1',
             'api_token' => $settings->get('onsend.api_token', (string) config('services.onsend.api_token')),
             'send_delay_seconds' => (int) $settings->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
+            'followup_enabled' => $settings->get('onsend.followup_enabled', config('services.onsend.followup_enabled') ? '1' : '0') === '1',
+            'followup_template' => $settings->get('onsend.followup_template', (string) config('services.onsend.followup_template')),
         ]);
     }
 
@@ -79,6 +83,21 @@ class OnSendSettings extends Page implements HasForms
 
                 Section::make('Order delay alerts')
                     ->description('Order delay WhatsApp alerts go to the recipients listed on the "Order alert recipients" page. They use the enable toggle above.'),
+
+                Section::make('Customer follow-up')
+                    ->description('Sends the customer a WhatsApp message about 1 hour after their order is paid. Only orders paid in the last 3 hours are messaged, and each order is messaged once. Uses the enable toggle above.')
+                    ->schema([
+                        Toggle::make('followup_enabled')
+                            ->label('Send follow-up to customers')
+                            ->helperText('Off by default. Turn on only after you have checked the message below.')
+                            ->default(false),
+                        Textarea::make('followup_template')
+                            ->label('Message')
+                            ->rows(4)
+                            ->maxLength(1000)
+                            ->helperText('Placeholders: {customer}, {order_number}, {branch}. Leave empty to use the default message.')
+                            ->default(CustomerFollowUpService::DEFAULT_TEMPLATE),
+                    ]),
             ]);
     }
 
@@ -89,16 +108,23 @@ class OnSendSettings extends Page implements HasForms
         $enabled = (bool) ($data['enabled'] ?? false);
         $delay = (int) ($data['send_delay_seconds'] ?? 5);
 
+        $followupEnabled = (bool) ($data['followup_enabled'] ?? false);
+        $followupTemplate = trim((string) ($data['followup_template'] ?? ''));
+
         $settings->setMany([
             'onsend.enabled' => ['value' => $enabled ? '1' : '0'],
             'onsend.api_token' => ['value' => $data['api_token'] ?? null, 'encrypted' => true],
             'onsend.send_delay_seconds' => ['value' => (string) $delay],
+            'onsend.followup_enabled' => ['value' => $followupEnabled ? '1' : '0'],
+            'onsend.followup_template' => ['value' => $followupTemplate],
         ]);
 
         config([
             'services.onsend.enabled' => $enabled,
             'services.onsend.api_token' => $data['api_token'] ?? null,
             'services.onsend.send_delay_seconds' => $delay,
+            'services.onsend.followup_enabled' => $followupEnabled,
+            'services.onsend.followup_template' => $followupTemplate,
         ]);
 
         Notification::make()

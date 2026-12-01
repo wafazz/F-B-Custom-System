@@ -21,3 +21,9 @@ Schedule::command('orders:delay-alerts')
     ->everyMinute()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/scheduler.log'));
+
+// WhatsApp follow-up to the customer about 1 hour after their paid order (kill-switch in HQ settings).
+Schedule::command('orders:customer-followups')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/scheduler.log'));

@@ -77,6 +77,10 @@ return [
         'alert_recipients' => [],
         // [threshold minutes => template text]; missing keys use the default message.
         'alert_templates' => [],
+        // Customer follow-up ~1 hour after a paid order. Off by default; enabled in HQ settings.
+        'followup_enabled' => (bool) env('ONSEND_FOLLOWUP_ENABLED', false),
+        // Empty string uses CustomerFollowUpService::DEFAULT_TEMPLATE.
+        'followup_template' => '',
     ],
 
     'referral' => [

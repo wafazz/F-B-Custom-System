@@ -58,6 +58,8 @@ class PaymentServiceProvider extends ServiceProvider
                 'services.onsend.send_delay_seconds' => (int) $repo->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
                 'services.onsend.alert_recipients' => $this->decodeRecipients($repo->get('onsend.alert_recipients')),
                 'services.onsend.alert_templates' => $this->decodeTemplates($repo->get('onsend.alert_templates')),
+                'services.onsend.followup_enabled' => $repo->get('onsend.followup_enabled', config('services.onsend.followup_enabled') ? '1' : '0') === '1',
+                'services.onsend.followup_template' => $repo->get('onsend.followup_template', (string) config('services.onsend.followup_template')),
             ]);
         } catch (Throwable) {
             // Settings table may not exist yet (during initial migrate); fall back to env.

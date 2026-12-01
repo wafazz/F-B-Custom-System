@@ -48,6 +48,7 @@ class Order extends Model
         'branch_id',
         'shift_id',
         'user_id',
+        'pos_guest_id',
         'order_type',
         'dine_in_table',
         'pickup_at',
@@ -107,6 +108,12 @@ class Order extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** @return BelongsTo<PosGuest, $this> */
+    public function posGuest(): BelongsTo
+    {
+        return $this->belongsTo(PosGuest::class, 'pos_guest_id');
     }
 
     /** @return HasMany<OrderItem, $this> */

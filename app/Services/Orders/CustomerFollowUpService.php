@@ -170,9 +170,12 @@ class CustomerFollowUpService
         $branch = $order->branch;
         $branchLabel = $branch?->name ?? 'Star Coffee';
 
-        // Guests without marketing consent only get the transactional message.
+        // Guests without marketing consent only get the transactional message (editable in HQ settings).
         if ($guest !== null && ! $guest->marketing_consent) {
-            $template = self::NEUTRAL_TEMPLATE;
+            $template = trim((string) config('services.onsend.followup_neutral_template', ''));
+            if ($template === '') {
+                $template = self::NEUTRAL_TEMPLATE;
+            }
         } else {
             $template = trim((string) config('services.onsend.followup_template', ''));
             if ($template === '') {

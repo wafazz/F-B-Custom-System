@@ -81,6 +81,9 @@ return [
         'followup_enabled' => (bool) env('ONSEND_FOLLOWUP_ENABLED', false),
         // Empty string uses CustomerFollowUpService::DEFAULT_TEMPLATE.
         'followup_template' => '',
+        // Sent to walk-in guests who did NOT tick marketing consent. Transactional only.
+        // Empty string uses CustomerFollowUpService::NEUTRAL_TEMPLATE.
+        'followup_neutral_template' => '',
     ],
 
     'referral' => [

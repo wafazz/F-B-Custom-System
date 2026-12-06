@@ -45,6 +45,7 @@ class OnSendSettings extends Page implements HasForms
             'send_delay_seconds' => (int) $settings->get('onsend.send_delay_seconds', (string) config('services.onsend.send_delay_seconds')),
             'followup_enabled' => $settings->get('onsend.followup_enabled', config('services.onsend.followup_enabled') ? '1' : '0') === '1',
             'followup_template' => $settings->get('onsend.followup_template', (string) config('services.onsend.followup_template')),
+            'followup_neutral_template' => $settings->get('onsend.followup_neutral_template', (string) config('services.onsend.followup_neutral_template')) ?: CustomerFollowUpService::NEUTRAL_TEMPLATE,
         ]);
     }
 
@@ -97,6 +98,12 @@ class OnSendSettings extends Page implements HasForms
                             ->maxLength(1000)
                             ->helperText('Placeholders: {customer}, {order_number}, {branch}. Leave empty to use the default message.')
                             ->default(CustomerFollowUpService::DEFAULT_TEMPLATE),
+                        Textarea::make('followup_neutral_template')
+                            ->label('Message for guests who did not tick marketing consent')
+                            ->rows(3)
+                            ->maxLength(1000)
+                            ->helperText('Sent to walk-in guests who did not tick marketing consent. Keep it transactional: no offers or invitations to return. Placeholders: {customer}, {order_number}, {branch}. Leave empty to use the built-in message.')
+                            ->default(CustomerFollowUpService::NEUTRAL_TEMPLATE),
                     ]),
             ]);
     }
@@ -110,6 +117,7 @@ class OnSendSettings extends Page implements HasForms
 
         $followupEnabled = (bool) ($data['followup_enabled'] ?? false);
         $followupTemplate = trim((string) ($data['followup_template'] ?? ''));
+        $followupNeutralTemplate = trim((string) ($data['followup_neutral_template'] ?? ''));
 
         $settings->setMany([
             'onsend.enabled' => ['value' => $enabled ? '1' : '0'],
@@ -117,6 +125,7 @@ class OnSendSettings extends Page implements HasForms
             'onsend.send_delay_seconds' => ['value' => (string) $delay],
             'onsend.followup_enabled' => ['value' => $followupEnabled ? '1' : '0'],
             'onsend.followup_template' => ['value' => $followupTemplate],
+            'onsend.followup_neutral_template' => ['value' => $followupNeutralTemplate],
         ]);
 
         config([
@@ -125,6 +134,7 @@ class OnSendSettings extends Page implements HasForms
             'services.onsend.send_delay_seconds' => $delay,
             'services.onsend.followup_enabled' => $followupEnabled,
             'services.onsend.followup_template' => $followupTemplate,
+            'services.onsend.followup_neutral_template' => $followupNeutralTemplate,
         ]);
 
         Notification::make()

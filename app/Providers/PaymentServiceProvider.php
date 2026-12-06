@@ -60,6 +60,7 @@ class PaymentServiceProvider extends ServiceProvider
                 'services.onsend.alert_templates' => $this->decodeTemplates($repo->get('onsend.alert_templates')),
                 'services.onsend.followup_enabled' => $repo->get('onsend.followup_enabled', config('services.onsend.followup_enabled') ? '1' : '0') === '1',
                 'services.onsend.followup_template' => $repo->get('onsend.followup_template', (string) config('services.onsend.followup_template')),
+                'services.onsend.followup_neutral_template' => $repo->get('onsend.followup_neutral_template', (string) config('services.onsend.followup_neutral_template')),
             ]);
         } catch (Throwable) {
             // Settings table may not exist yet (during initial migrate); fall back to env.

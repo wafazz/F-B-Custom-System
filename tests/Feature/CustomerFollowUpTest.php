@@ -3,6 +3,7 @@
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
+use App\Models\PosGuest;
 use App\Services\Messaging\OnSendClient;
 use App\Services\Orders\CustomerFollowUpService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -118,6 +119,57 @@ it('uses the saved custom template', function () {
         $mock->shouldReceive('sendText')
             ->once()
             ->with('60123456789', Mockery::on(fn ($m) => str_starts_with($m, 'Thanks Aisha, order ')))
+            ->andReturn(['ok' => true, 'status' => 200]);
+    });
+
+    app(CustomerFollowUpService::class)->run();
+});
+
+it('sends a walk-in guest who did not consent the neutral template, not the marketing one', function () {
+    $guest = PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => false]);
+    paidOrder(65, ['user_id' => null, 'pos_guest_id' => $guest->id, 'customer_snapshot' => null]);
+    config([
+        'services.onsend.followup_template' => 'MARKETING {customer}',
+        'services.onsend.followup_neutral_template' => 'NEUTRAL {customer} order {order_number}',
+    ]);
+
+    $this->mock(OnSendClient::class, function ($mock) {
+        $mock->shouldReceive('sendText')
+            ->once()
+            ->with('60123456789', Mockery::on(fn ($m) => str_starts_with($m, 'NEUTRAL Ali order ')))
+            ->andReturn(['ok' => true, 'status' => 200]);
+    });
+
+    app(CustomerFollowUpService::class)->run();
+});
+
+it('sends a walk-in guest who consented the marketing template', function () {
+    $guest = PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => true]);
+    paidOrder(65, ['user_id' => null, 'pos_guest_id' => $guest->id, 'customer_snapshot' => null]);
+    config([
+        'services.onsend.followup_template' => 'MARKETING {customer}',
+        'services.onsend.followup_neutral_template' => 'NEUTRAL {customer}',
+    ]);
+
+    $this->mock(OnSendClient::class, function ($mock) {
+        $mock->shouldReceive('sendText')
+            ->once()
+            ->with('60123456789', 'MARKETING Ali')
+            ->andReturn(['ok' => true, 'status' => 200]);
+    });
+
+    app(CustomerFollowUpService::class)->run();
+});
+
+it('falls back to the built-in neutral message when no neutral template is saved', function () {
+    $guest = PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => false]);
+    paidOrder(65, ['user_id' => null, 'pos_guest_id' => $guest->id, 'customer_snapshot' => null]);
+    config(['services.onsend.followup_neutral_template' => '']);
+
+    $this->mock(OnSendClient::class, function ($mock) {
+        $mock->shouldReceive('sendText')
+            ->once()
+            ->with('60123456789', Mockery::on(fn ($m) => str_contains($m, 'ask any Star Coffee cashier')))
             ->andReturn(['ok' => true, 'status' => 200]);
     });
 

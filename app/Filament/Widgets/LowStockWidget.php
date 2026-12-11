@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Models\BranchStock;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -10,6 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class LowStockWidget extends BaseWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 8;
 
     protected static ?string $heading = 'Low stock alerts';

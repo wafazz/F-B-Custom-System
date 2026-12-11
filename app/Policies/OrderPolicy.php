@@ -12,7 +12,7 @@ class OrderPolicy
 
     public function viewAny(User $user): bool
     {
-        return $user->can('view_any_order');
+        return $user->can('view_any_order') && ! $user->isStockOnlyStaff();
     }
 
     public function view(?User $user, Order $order): bool
@@ -86,6 +86,10 @@ class OrderPolicy
 
     protected function scopeAllows(User $user, Order $order): bool
     {
+        if ($user->isStockOnlyStaff()) {
+            return false;
+        }
+
         if (! $user->hasRole('branch_manager')) {
             return true;
         }

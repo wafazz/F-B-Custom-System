@@ -93,6 +93,8 @@ class ProductResource extends Resource
                         ])
                         ->required()
                         ->default('active'),
+                    Forms\Components\Toggle::make('track_batches')
+                        ->helperText('For packaged items with a batch no. and expiry date. Switching on resets stock to 0 at every branch until staff record Stock In.'),
                     Forms\Components\Toggle::make('is_featured')
                         ->helperText('Include in the home featured carousel.'),
                     Forms\Components\TextInput::make('badge_label')

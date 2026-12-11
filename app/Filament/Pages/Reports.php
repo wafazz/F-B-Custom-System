@@ -200,11 +200,11 @@ class Reports extends Page implements HasForms
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->user()?->hasAnyRole(['super_admin', 'hq_admin', 'ops_manager', 'branch_manager']) ?? false;
+        return auth()->user()?->hasAnyRole(['super_admin', 'hq_admin']) ?? false;
     }
 
     public static function canAccess(): bool
     {
-        return auth()->user()?->hasAnyRole(['super_admin', 'hq_admin', 'ops_manager', 'branch_manager']) ?? false;
+        return auth()->user()?->hasAnyRole(['super_admin', 'hq_admin']) ?? false;
     }
 }

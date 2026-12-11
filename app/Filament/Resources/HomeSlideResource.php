@@ -186,12 +186,12 @@ class HomeSlideResource extends Resource
 
     public static function shouldRegisterNavigation(): bool
     {
-        return auth()->user()?->hasRole(['super_admin', 'hq_admin', 'mkt_manager']) ?? false;
+        return auth()->user()?->hasRole(['super_admin', 'hq_admin']) ?? false;
     }
 
     public static function canViewAny(): bool
     {
-        return auth()->user()?->hasRole(['super_admin', 'hq_admin', 'mkt_manager']) ?? false;
+        return auth()->user()?->hasRole(['super_admin', 'hq_admin']) ?? false;
     }
 
     /** @return array<string, array<string, string>> */

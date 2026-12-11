@@ -19,7 +19,7 @@ class RevenueByBranchWidget extends ChartWidget
 
     public static function canView(): bool
     {
-        return auth()->user()?->hasRole(['super_admin', 'hq_admin', 'ops_manager']) ?? false;
+        return auth()->user()?->hasRole(['super_admin', 'hq_admin']) ?? false;
     }
 
     protected function getData(): array

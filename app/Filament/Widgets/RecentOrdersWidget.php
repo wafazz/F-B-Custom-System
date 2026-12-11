@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Models\Order;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class RecentOrdersWidget extends BaseWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 3;
 
     protected static ?string $heading = 'Latest orders';

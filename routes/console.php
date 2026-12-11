@@ -27,3 +27,9 @@ Schedule::command('orders:customer-followups')
     ->everyMinute()
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/scheduler.log'));
+
+// Batches that expired overnight stop counting as sellable stock.
+Schedule::command('stock:sync-batches')
+    ->dailyAt('00:01')
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/scheduler.log'));

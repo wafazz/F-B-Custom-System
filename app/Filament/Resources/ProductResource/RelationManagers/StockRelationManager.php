@@ -10,6 +10,7 @@ use Filament\Notifications\Notification;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use RuntimeException;
 
 class StockRelationManager extends RelationManager
 {
@@ -22,12 +23,18 @@ class StockRelationManager extends RelationManager
         return $form->schema([
             Forms\Components\Select::make('branch_id')
                 ->relationship('branch', 'name')
+                ->disabled(fn (string $operation): bool => $operation === 'edit' && $this->tracksBatches())
                 ->required()
                 ->searchable(),
             Forms\Components\Toggle::make('track_quantity')
+                ->disabled(fn (): bool => $this->tracksBatches())
+                ->dehydrated(fn (): bool => ! $this->tracksBatches())
                 ->helperText('Off = always available; On = decrements per order.'),
             Forms\Components\TextInput::make('quantity')
                 ->numeric()
+                ->disabled(fn (): bool => $this->tracksBatches())
+                ->dehydrated(fn (): bool => ! $this->tracksBatches())
+                ->helperText(fn (): ?string => $this->tracksBatches() ? 'Counted from batches. Use Stock In / Stock Out.' : null)
                 ->default(0),
             Forms\Components\TextInput::make('low_threshold')
                 ->numeric()
@@ -35,6 +42,11 @@ class StockRelationManager extends RelationManager
             Forms\Components\Toggle::make('is_available')
                 ->default(true),
         ])->columns(2);
+    }
+
+    protected function tracksBatches(): bool
+    {
+        return (bool) $this->getOwnerRecord()->getAttribute('track_batches');
     }
 
     public function table(Table $table): Table
@@ -71,6 +83,7 @@ class StockRelationManager extends RelationManager
                 Tables\Actions\Action::make('adjust')
                     ->label('Adjust qty')
                     ->icon('heroicon-o-pencil-square')
+                    ->hidden(fn (): bool => $this->tracksBatches())
                     ->form([
                         Forms\Components\Select::make('type')
                             ->options([
@@ -87,20 +100,27 @@ class StockRelationManager extends RelationManager
                         Forms\Components\TextInput::make('reason'),
                     ])
                     ->action(function (BranchStock $r, array $data) {
-                        $r->applyMovement(
-                            $data['type'],
-                            (int) $data['delta'],
-                            $data['reason'] ?? null,
-                            null,
-                            auth()->id(),
-                        );
+                        try {
+                            $r->applyMovement(
+                                $data['type'],
+                                (int) $data['delta'],
+                                $data['reason'] ?? null,
+                                null,
+                                auth()->id(),
+                            );
+                        } catch (RuntimeException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
+
+                            return;
+                        }
                         Notification::make()
                             ->title("Stock updated → {$r->fresh()->quantity}")
                             ->success()
                             ->send();
                     }),
                 Tables\Actions\EditAction::make(),
-                Tables\Actions\DeleteAction::make(),
+                Tables\Actions\DeleteAction::make()
+                    ->hidden(fn (): bool => $this->tracksBatches()),
             ]);
     }
 }

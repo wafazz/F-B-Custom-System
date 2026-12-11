@@ -3,12 +3,15 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Models\Order;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class LiveOrdersWidget extends BaseWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 1;
 
     protected static ?string $pollingInterval = '10s';

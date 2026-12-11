@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class SalesOverviewWidget extends BaseWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 2;
 
     protected static ?string $pollingInterval = '60s';

@@ -174,7 +174,7 @@ test('hq_admin can update any branch', function () {
     expect($user->can('update', $branch))->toBeTrue();
 });
 
-test('branch_manager can only update branches they are assigned to', function () {
+test('branch_manager cannot update any branch, not even their own', function () {
     $manager = User::factory()->create();
     $manager->assignRole('branch_manager');
 
@@ -183,7 +183,8 @@ test('branch_manager can only update branches they are assigned to', function ()
 
     $manager->branches()->attach($own->id, ['employment_type' => 'full_time']);
 
-    expect($manager->can('update', $own))->toBeTrue();
+    // Non-HQ staff are limited to Stock in the admin.
+    expect($manager->can('update', $own))->toBeFalse();
     expect($manager->can('update', $other))->toBeFalse();
 });
 
@@ -193,7 +194,8 @@ test('cashier cannot update branches', function () {
     $branch = Branch::factory()->create();
 
     expect($user->can('update', $branch))->toBeFalse();
-    expect($user->can('view', $branch))->toBeTrue();
+    // Non-HQ staff are limited to Stock in the admin.
+    expect($user->can('view', $branch))->toBeFalse();
 });
 
 test('barista has no branch staff access', function () {

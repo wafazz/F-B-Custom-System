@@ -22,6 +22,7 @@ use App\Services\Loyalty\LoyaltyService;
 use App\Services\Push\PushService;
 use App\Services\Referrals\ReferralService;
 use App\Services\Settings\SettingsRepository;
+use App\Services\Stock\BatchStockService;
 use App\Services\Vouchers\VoucherService;
 use App\Services\Wallet\WalletService;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,7 @@ class OrderService
         protected ReferralService $referrals,
         protected WalletService $wallet,
         protected SettingsRepository $settings,
+        protected BatchStockService $batchStock,
     ) {}
 
     /**
@@ -109,7 +111,7 @@ class OrderService
                 ? collect()
                 : \App\Models\Combo::query()
                     ->whereIn('id', $comboIds)
-                    ->with('products:id,name')
+                    ->with('products:id,name,track_batches')
                     ->get()
                     ->keyBy('id');
 
@@ -132,6 +134,7 @@ class OrderService
 
             $itemsToInsert = [];
             $stockToDecrement = [];
+            $batchesToSell = [];
             $upsellPrices = $this->upsellPrices();
 
             foreach ($payload->lines as $line) {
@@ -148,6 +151,13 @@ class OrderService
                         'name' => $p->name,
                         'quantity' => (int) $p->getRelationValue('pivot')->quantity,
                     ])->all();
+
+                    foreach ($combo->products->where('track_batches', true) as $comboProduct) {
+                        $batchesToSell[] = [
+                            'product' => $comboProduct,
+                            'qty' => (int) $comboProduct->getRelationValue('pivot')->quantity * $line->quantity,
+                        ];
+                    }
 
                     $itemsToInsert[] = [
                         'combo' => $combo,
@@ -176,6 +186,9 @@ class OrderService
 
                 /** @var BranchStock|null $stock */
                 $stock = $product->stocks->first();
+                if ($product->track_batches && ! $stock) {
+                    throw new RuntimeException("Insufficient stock for {$product->name}.");
+                }
                 if ($stock && $stock->track_quantity && $stock->quantity < $line->quantity) {
                     throw new RuntimeException("Insufficient stock for {$product->name}.");
                 }
@@ -218,7 +231,9 @@ class OrderService
                     'voucher_role' => $line->voucherRole,
                 ];
 
-                if ($stock && $stock->track_quantity) {
+                if ($product->track_batches) {
+                    $batchesToSell[] = ['product' => $product, 'qty' => $line->quantity];
+                } elseif ($stock && $stock->track_quantity) {
                     $stockToDecrement[] = ['stock' => $stock, 'qty' => $line->quantity];
                 }
             }
@@ -386,6 +401,10 @@ class OrderService
                 /** @var BranchStock $stock */
                 $stock = $row['stock'];
                 $stock->applyMovement('sale', -$row['qty'], "order {$order->number}", $order, $payload->userId);
+            }
+
+            foreach ($batchesToSell as $row) {
+                $this->batchStock->sell($branch->id, $row['product'], $row['qty'], $order, $payload->userId);
             }
 
             return $order->fresh(['items.modifiers']);
@@ -599,8 +618,11 @@ class OrderService
 
     protected function restoreStock(Order $order): void
     {
+        $this->batchStock->restoreOrder($order);
+
         foreach ($order->items as $item) {
-            if ($item->product_id === null) {
+            if ($item->product_id === null
+                || Product::withTrashed()->whereKey($item->product_id)->value('track_batches')) {
                 continue;
             }
             $stock = BranchStock::query()

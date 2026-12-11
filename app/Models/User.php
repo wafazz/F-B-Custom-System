@@ -87,6 +87,34 @@ class User extends Authenticatable implements FilamentUser
             ->withTimestamps();
     }
 
+    /** Staff who are not HQ / admin: the admin panel shows them Stock and nothing else. */
+    public function isStockOnlyStaff(): bool
+    {
+        return $this->hasAnyRole(['ops_manager', 'mkt_manager', 'branch_manager', 'cashier', 'barista'])
+            && ! $this->hasAnyRole(['super_admin', 'hq_admin']);
+    }
+
+    /** Staff who can record stock in / out in the admin panel. */
+    public function canManageStock(): bool
+    {
+        return $this->hasAnyRole(['super_admin', 'hq_admin', 'ops_manager', 'mkt_manager', 'branch_manager', 'cashier', 'barista']);
+    }
+
+    /**
+     * Branches whose stock this user may see and change. Null means all (HQ).
+     *
+     * @return list<int>|null
+     */
+    public function stockBranchIds(): ?array
+    {
+        if ($this->hasAnyRole(['super_admin', 'hq_admin', 'ops_manager'])) {
+            return null;
+        }
+
+        return $this->branches()->wherePivot('is_active', true)->pluck('branches.id')
+            ->map(fn ($id): int => (int) $id)->unique()->values()->all();
+    }
+
     /** @return HasMany<Order, $this> */
     public function orders(): HasMany
     {

@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Models\OrderItem;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class TopProductsWidget extends BaseWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 6;
 
     protected static ?string $heading = 'Top products (last 30 days)';

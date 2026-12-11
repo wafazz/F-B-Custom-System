@@ -4,11 +4,14 @@ namespace App\Filament\Widgets;
 
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Models\Order;
 use Filament\Widgets\ChartWidget;
 
 class RevenueChartWidget extends ChartWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 4;
 
     protected static ?string $heading = 'Revenue (last 14 days)';

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Widgets\Concerns\HiddenFromStockOnlyStaff;
 use App\Models\PwaInstall;
 use App\Models\User;
 use App\Models\UserPresence;
@@ -10,6 +11,8 @@ use Filament\Widgets\StatsOverviewWidget\Stat;
 
 class AppStatsOverviewWidget extends BaseWidget
 {
+    use HiddenFromStockOnlyStaff;
+
     protected static ?int $sort = 1;
 
     protected static ?string $pollingInterval = '30s';

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Stock\BatchStockService;
 use Database\Factories\ProductFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,7 @@ class Product extends Model
         'calories',
         'prep_time_minutes',
         'status',
+        'track_batches',
         'available_web',
         'available_pwa',
         'available_mobile',
@@ -49,6 +51,7 @@ class Product extends Model
             'tumbler_discount' => 'decimal:2',
             'sst_applicable' => 'boolean',
             'is_featured' => 'boolean',
+            'track_batches' => 'boolean',
             'available_web' => 'boolean',
             'available_pwa' => 'boolean',
             'available_mobile' => 'boolean',
@@ -60,6 +63,12 @@ class Product extends Model
         static::saving(function (Product $product) {
             if (empty($product->slug)) {
                 $product->slug = Str::slug($product->name);
+            }
+        });
+
+        static::updated(function (Product $product) {
+            if ($product->wasChanged('track_batches') && $product->track_batches) {
+                app(BatchStockService::class)->syncProduct($product);
             }
         });
     }
@@ -92,6 +101,12 @@ class Product extends Model
         return $this->hasMany(BranchStock::class);
     }
 
+    /** @return HasMany<StockBatch, $this> */
+    public function batches(): HasMany
+    {
+        return $this->hasMany(StockBatch::class);
+    }
+
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('status', 'active');
@@ -110,9 +125,12 @@ class Product extends Model
                 ->where('branches.id', $branchId)
                 ->where('branch_product.is_available', true))
             ->where(function (Builder $q) use ($branchId) {
-                $q->whereDoesntHave('stocks', fn ($s) => $s
-                    ->where('branch_id', $branchId)
-                    ->where('track_quantity', true))
+                // Batch-tracked with nothing recorded yet counts as out of stock.
+                $q->where(fn (Builder $untracked) => $untracked
+                    ->where('track_batches', false)
+                    ->whereDoesntHave('stocks', fn ($s) => $s
+                        ->where('branch_id', $branchId)
+                        ->where('track_quantity', true)))
                     ->orWhereHas('stocks', fn ($s) => $s
                         ->where('branch_id', $branchId)
                         ->where('is_available', true)
@@ -143,7 +161,7 @@ class Product extends Model
         /** @var BranchStock|null $stock */
         $stock = $this->stocks->firstWhere('branch_id', $branchId);
         if ($stock === null) {
-            return true;
+            return ! $this->track_batches;
         }
         if (! $stock->is_available) {
             return false;

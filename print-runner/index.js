@@ -45,6 +45,13 @@ function buildReceipt(payload) {
     line(`Branch: ${branch.code}`);
     line('');
 
+    if (order.status === 'cancelled') {
+        align(1); bold(1); sizeBig(1);
+        line('*** CANCELLED ***');
+        sizeBig(0); bold(0);
+        line('');
+    }
+
     align(0);
     line(pad(`Order #${order.number}`, new Date(order.created_at).toLocaleString('en-MY')));
     line(`Type: ${order.order_type}${order.dine_in_table ? ` · Table ${order.dine_in_table}` : ''}`);

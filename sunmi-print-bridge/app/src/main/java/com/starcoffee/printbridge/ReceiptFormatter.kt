@@ -18,6 +18,11 @@ object ReceiptFormatter {
         out += ReceiptLine("Branch: ${branch.getString("code")}", ReceiptLine.Align.CENTER)
         out += ReceiptLine("")
 
+        if (order.optString("status") == "cancelled") {
+            out += ReceiptLine("*** CANCELLED ***", ReceiptLine.Align.CENTER, big = true)
+            out += ReceiptLine("")
+        }
+
         val created = order.optString("created_at", "")
         val timestamp = runCatching { iso8601.parse(created)?.let { localFmt.format(it) } }.getOrNull() ?: created
         out += ReceiptLine(padPair("Order #${order.getString("number")}", timestamp))

@@ -2,6 +2,7 @@ import { browserPrintHtml } from '@/lib/print-frame';
 
 export interface ReceiptOrder {
     number: string;
+    status?: string;
     order_type: 'pickup' | 'dine_in';
     dine_in_table: string | null;
     created_at: string | null;
@@ -128,6 +129,7 @@ function renderReceiptHtml(order: ReceiptOrder, branch: ReceiptBranch, size: str
   .loyalty { font-size: 8.5pt; text-align: center; margin-top: 2mm; padding: 1.5mm; border: 1px dashed #555; }
   .footer { font-size: 8pt; text-align: center; margin-top: 4mm; color: #333; line-height: 1.3; }
   .thanks { font-size: 9.5pt; font-weight: 700; text-align: center; margin-top: 3mm; }
+  .cancelled-banner { font-size: 13pt; font-weight: 900; text-align: center; letter-spacing: 1px; border: 2px solid #000; padding: 1mm; margin: 2mm 0; }
 </style>
 </head>
 <body>
@@ -137,6 +139,7 @@ function renderReceiptHtml(order: ReceiptOrder, branch: ReceiptBranch, size: str
 
   <div class="sep"></div>
 
+  ${order.status === 'cancelled' ? '<div class="cancelled-banner">*** CANCELLED ***</div>' : ''}
   <div class="order-num">${escapeHtml(order.number)}</div>
   <div class="meta center">${escapeHtml(where)}</div>
   <div class="meta center">${escapeHtml(when)}</div>

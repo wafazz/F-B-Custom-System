@@ -35,6 +35,7 @@ class PrintReceiptRequested implements ShouldBroadcast
             'order' => [
                 'id' => $order->id,
                 'number' => $order->number,
+                'status' => $order->status->value,
                 'order_type' => $order->order_type->value,
                 'dine_in_table' => $order->dine_in_table,
                 'customer_snapshot' => $order->customer_snapshot,

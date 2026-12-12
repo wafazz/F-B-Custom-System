@@ -13,6 +13,7 @@ use App\Services\Loyalty\LoyaltyService;
 use App\Services\Orders\OrderService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
@@ -106,40 +107,95 @@ class PosApiController extends Controller
     }
 
     /**
-     * Recent orders for the branch — preparing, ready, completed, cancelled.
-     * Optional ?status=<one> narrows to a single bucket; ?limit caps the
-     * page size (default 50, max 100). Sorted newest first.
+     * Orders for the branch, newest first.
+     *
+     * Without a date range this is the live recent list: preparing, ready,
+     * completed and cancelled orders, with ?status to narrow it and ?limit
+     * (default 50, max 100) to cap it.
+     *
+     * With ?from=YYYY-MM-DD and/or ?to=YYYY-MM-DD it becomes order history:
+     * every status is included, days are read in the branch timezone, and
+     * ?limit (max 200) with ?offset pages through the results. The response
+     * then also carries `has_more` and a `summary` for the whole range.
      */
     public function recent(Request $request, Branch $branch): JsonResponse
     {
-        $statuses = [
-            OrderStatus::Preparing,
-            OrderStatus::Ready,
-            OrderStatus::Completed,
-            OrderStatus::Cancelled,
-        ];
-
         $data = $request->validate([
-            'status' => ['nullable', 'string', 'in:preparing,ready,completed,cancelled'],
-            'limit' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'status' => ['nullable', 'string', 'in:pending,preparing,ready,completed,cancelled,refunded'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:200'],
+            'offset' => ['nullable', 'integer', 'min:0'],
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d'],
         ]);
 
-        $filterStatuses = isset($data['status'])
-            ? [OrderStatus::from($data['status'])]
-            : $statuses;
-        $limit = (int) ($data['limit'] ?? 50);
+        $isHistory = isset($data['from']) || isset($data['to']);
+        $query = Order::query()->where('branch_id', $branch->id);
 
-        $orders = Order::query()
-            ->where('branch_id', $branch->id)
-            ->whereIn('status', $filterStatuses)
+        if ($isHistory) {
+            $from = $data['from'] ?? $data['to'];
+            $to = $data['to'] ?? $data['from'];
+            if ($from > $to) {
+                [$from, $to] = [$to, $from];
+            }
+            // Same convention as the rest of the app: timestamps are stored and
+            // compared in APP_TIMEZONE, so the day bounds are built in it too.
+            $tz = config('app.timezone');
+            $query->whereBetween('created_at', [
+                Carbon::parse($from, $tz)->startOfDay(),
+                Carbon::parse($to, $tz)->endOfDay(),
+            ]);
+        }
+
+        if (isset($data['status'])) {
+            $query->where('status', $data['status']);
+        } elseif (! $isHistory) {
+            $query->whereIn('status', [
+                OrderStatus::Preparing,
+                OrderStatus::Ready,
+                OrderStatus::Completed,
+                OrderStatus::Cancelled,
+            ]);
+        }
+
+        $limit = (int) ($data['limit'] ?? 50);
+        $offset = (int) ($data['offset'] ?? 0);
+
+        // Fetch one extra row so we know whether another page exists.
+        $rows = (clone $query)
             ->with(['items.modifiers'])
-            ->latest()
-            ->limit($limit)
-            ->get()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->skip($offset)
+            ->take($limit + 1)
+            ->get();
+
+        $orders = $rows->take($limit)
             ->map(fn (Order $o) => $this->presentOrder($o))
             ->values();
 
-        return response()->json(['orders' => $orders]);
+        $payload = ['orders' => $orders];
+
+        if ($isHistory) {
+            $byStatus = (clone $query)->toBase()
+                ->selectRaw('status, COUNT(*) as orders, COALESCE(SUM(total), 0) as amount')
+                ->groupBy('status')
+                ->get()
+                ->keyBy('status');
+
+            $count = fn (string $status) => (int) ($byStatus[$status]->orders ?? 0);
+            $amount = fn (string $status) => round((float) ($byStatus[$status]->amount ?? 0), 2);
+
+            $payload['has_more'] = $rows->count() > $limit;
+            $payload['summary'] = [
+                'orders' => (int) $byStatus->sum('orders'),
+                'completed_orders' => $count('completed'),
+                'completed_amount' => $amount('completed'),
+                'cancelled_orders' => $count('cancelled'),
+                'refunded_orders' => $count('refunded'),
+            ];
+        }
+
+        return response()->json($payload);
     }
 
     /** Fire a broadcast that the branch print runner picks up and forwards to the WiFi printer. */

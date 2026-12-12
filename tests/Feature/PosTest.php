@@ -378,3 +378,52 @@ test('display board lists currently preparing + ready dine-in orders only', func
             ->has('ready', 0)
             ->where('preparing.0.number', $a->fresh()->number));
 });
+
+test('order history filters by date range in branch time and pages results', function () {
+    $branch = Branch::factory()->create();
+    $user = User::factory()->create();
+    $token = $user->createToken('pos:'.$branch->code, ['pos'])->plainTextToken;
+    $tz = 'Asia/Kuala_Lumpur';
+
+    // 00:30 on 12 Dec in KL is 11 Dec 16:30 UTC: it must still count as 12 Dec.
+    Order::factory()->create([
+        'branch_id' => $branch->id,
+        'status' => OrderStatus::Completed,
+        'total' => 10.00,
+        'created_at' => \Illuminate\Support\Carbon::parse('2026-12-12 00:30', $tz),
+    ]);
+    $late = Order::factory()->create([
+        'branch_id' => $branch->id,
+        'status' => OrderStatus::Cancelled,
+        'total' => 5.00,
+        'created_at' => \Illuminate\Support\Carbon::parse('2026-12-12 23:30', $tz),
+    ]);
+    Order::factory()->create([
+        'branch_id' => $branch->id,
+        'status' => OrderStatus::Completed,
+        'total' => 99.00,
+        'created_at' => \Illuminate\Support\Carbon::parse('2026-12-13 00:01', $tz),
+    ]);
+
+    $url = "/api/pos/branches/{$branch->id}/recent?from=2026-12-12&to=2026-12-12";
+
+    $this->withToken($token)->getJson($url)
+        ->assertOk()
+        ->assertJsonCount(2, 'orders')
+        ->assertJsonPath('has_more', false)
+        ->assertJsonPath('orders.0.number', $late->number)
+        ->assertJsonPath('summary.orders', 2)
+        ->assertJsonPath('summary.completed_orders', 1)
+        ->assertJsonPath('summary.completed_amount', 10)
+        ->assertJsonPath('summary.cancelled_orders', 1);
+
+    $this->withToken($token)->getJson($url.'&limit=1')
+        ->assertOk()
+        ->assertJsonCount(1, 'orders')
+        ->assertJsonPath('has_more', true);
+
+    $this->withToken($token)->getJson($url.'&limit=1&offset=1')
+        ->assertOk()
+        ->assertJsonCount(1, 'orders')
+        ->assertJsonPath('has_more', false);
+});

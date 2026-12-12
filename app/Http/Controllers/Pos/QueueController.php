@@ -93,6 +93,7 @@ class QueueController extends Controller
 
         return response()->json([
             'number' => $order->number,
+            'status' => $order->status->value,
             'order_type' => $order->order_type->value,
             'dine_in_table' => $order->dine_in_table,
             'created_at' => $order->created_at?->toIso8601String(),

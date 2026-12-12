@@ -208,6 +208,53 @@ test('shift summary computes expected cash from float + cash sales + movements',
         ->and($summary['expected_cash'])->toBe(160.00);
 });
 
+test('cancelled cash orders are excluded from the shift summary', function () {
+    $branch = Branch::factory()->create(['sst_enabled' => false]);
+    $user = User::factory()->create();
+    $user->assignRole('cashier');
+    $branch->staff()->attach($user->id, [
+        'pin' => Hash::make('1234'),
+        'employment_type' => 'full_time',
+        'is_active' => true,
+    ]);
+
+    $service = app(\App\Services\Pos\PosShiftService::class);
+    $shift = $service->open($branch->id, $user->id, 100.00);
+
+    $cat = Category::factory()->create();
+    $product = Product::factory()->create(['category_id' => $cat->id, 'base_price' => 10.00]);
+    $branch->products()->attach($product->id, ['is_available' => true]);
+
+    $session = [
+        'pos.user_id' => $user->id,
+        'pos.branch_id' => $branch->id,
+        'pos.user_name' => $user->name,
+    ];
+
+    // Order 1: RM30 cash, then cancelled.
+    $this->withSession($session)->post('/pos/walk-in', [
+        'order_type' => 'pickup',
+        'payment_method' => 'cash',
+        'lines' => [['product_id' => $product->id, 'quantity' => 3]],
+    ])->assertRedirect();
+
+    // Order 2: RM20 cash, kept.
+    $this->withSession($session)->post('/pos/walk-in', [
+        'order_type' => 'pickup',
+        'payment_method' => 'cash',
+        'lines' => [['product_id' => $product->id, 'quantity' => 2]],
+    ])->assertRedirect();
+
+    $cancelled = Order::query()->where('shift_id', $shift->id)->oldest('id')->firstOrFail();
+    app(OrderService::class)->transition($cancelled, OrderStatus::Cancelled);
+
+    $summary = $service->summary($shift->fresh());
+    expect($summary['cash_sales'])->toBe(20.00)
+        ->and($summary['gross_sales'])->toBe(20.00)
+        ->and($summary['order_count'])->toBe(1)
+        ->and($summary['expected_cash'])->toBe(120.00);
+});
+
 test('cannot open a second shift while one is already open', function () {
     [$branch, $user] = makeStaff();
     $service = app(\App\Services\Pos\PosShiftService::class);

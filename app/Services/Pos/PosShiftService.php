@@ -2,6 +2,7 @@
 
 namespace App\Services\Pos;
 
+use App\Enums\OrderStatus;
 use App\Models\Order;
 use App\Models\PosCashMovement;
 use App\Models\PosShift;
@@ -117,9 +118,13 @@ class PosShiftService
      */
     public function summary(PosShift $shift): array
     {
+        // Cancelled orders are excluded: cancelling a cash/card/DuitNow order
+        // does not change its payment_status (only wallet orders become
+        // "refunded"), so without this filter the money would still be counted.
         $orderRows = Order::query()
             ->where('shift_id', $shift->id)
             ->where('payment_status', 'paid')
+            ->where('status', '!=', OrderStatus::Cancelled->value)
             ->get(['payment_method', 'total']);
 
         $cash = $card = $duitnow = $wallet = $other = 0.0;

@@ -3,11 +3,15 @@
 namespace App\Providers;
 
 use App\Events\OrderStatusChanged;
+use App\Filament\Resources\StockBatchResource;
 use App\Listeners\SendOrderPreparingPush;
 use App\Models\Order;
 use App\Models\StockBatch;
 use App\Models\StockMovement;
 use App\Models\User;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -43,5 +47,12 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Event::listen(OrderStatusChanged::class, SendOrderPreparingPush::class);
+
+        // select2 for the Stock In / Stock Out popups (native selects with data-select2).
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::BODY_END,
+            fn (): View => view('filament.stock-select2'),
+            StockBatchResource::class,
+        );
     }
 }

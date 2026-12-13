@@ -91,7 +91,9 @@ class StockActions
                         ? 'No stock left for this product'
                         : 'Select a batch')
                     ->helperText('Earliest expiry first.')
-                    ->required(),
+                    ->required()
+                    ->native()
+                    ->extraInputAttributes(['data-select2' => 'true']),
                 self::quantityInput(),
                 Forms\Components\Select::make('reason')
                     ->options(array_combine(
@@ -99,7 +101,9 @@ class StockActions
                         array_keys(BatchStockService::OUT_REASONS),
                     ))
                     ->live()
-                    ->required(),
+                    ->required()
+                    ->native()
+                    ->extraInputAttributes(['data-select2' => 'true']),
                 self::movedOn('Date out'),
                 self::note()
                     ->required(fn (Get $get): bool => in_array($get('reason'), ['Correction', 'Other'], true)),
@@ -151,7 +155,9 @@ class StockActions
             ->options(fn (): array => self::branchOptions())
             ->default(fn (): ?int => count($options = self::branchOptions()) === 1 ? array_key_first($options) : null)
             ->live()
-            ->required();
+            ->required()
+            ->native()
+            ->extraInputAttributes(['data-select2' => 'true']);
     }
 
     protected static function productSelect(): Forms\Components\Select
@@ -168,7 +174,9 @@ class StockActions
                     ->pluck('name', 'id')
                     ->all()
                 : [])
-            ->required();
+            ->required()
+            ->native()
+            ->extraInputAttributes(['data-select2' => 'true']);
     }
 
     /** @return array<int, string> */

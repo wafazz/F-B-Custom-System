@@ -48,7 +48,7 @@ class AppServiceProvider extends ServiceProvider
 
         Event::listen(OrderStatusChanged::class, SendOrderPreparingPush::class);
 
-        // select2 for the Stock In / Stock Out popups (native selects with data-select2).
+        // select2 for the Stock In / Stock Out popups (native selects with data-stock-select2).
         FilamentView::registerRenderHook(
             PanelsRenderHook::BODY_END,
             fn (): View => view('filament.stock-select2'),

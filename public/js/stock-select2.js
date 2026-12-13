@@ -1,5 +1,5 @@
 /*
- * Star Coffee — select2 for native <select data-select2> fields in Filament.
+ * Star Coffee — select2 for native <select data-stock-select2> fields in Filament.
  *
  * Filament's native selects are plain <select> elements bound with wire:model,
  * so select2 can wrap them directly. Livewire re-renders option lists and can
@@ -9,7 +9,7 @@
 (function () {
     'use strict';
 
-    var SELECTOR = 'select[data-select2]';
+    var SELECTOR = 'select[data-stock-select2]';
     var BRIDGE_NS = 'stockSelect2Bridge';
     var signatures = new WeakMap();
     var scheduled = false;
@@ -93,7 +93,16 @@
             return;
         }
 
-        document.querySelectorAll(SELECTOR).forEach(enhance);
+        document.querySelectorAll(SELECTOR).forEach(function (el) {
+            // One broken field must not stop the others from being enhanced.
+            try {
+                enhance(el);
+            } catch (e) {
+                if (window.console) {
+                    console.error('stock-select2: could not enhance', el.id, e);
+                }
+            }
+        });
     }
 
     function schedule() {

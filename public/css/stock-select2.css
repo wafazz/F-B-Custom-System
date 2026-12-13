@@ -4,7 +4,7 @@
  * so the select2 box is transparent and fills it.
  */
 
-.fi-input-wrp select[data-select2] + .select2-container {
+.fi-input-wrp select[data-stock-select2] + .select2-container {
     width: 100% !important;
 }
 

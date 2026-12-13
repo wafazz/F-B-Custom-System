@@ -93,7 +93,7 @@ class StockActions
                     ->helperText('Earliest expiry first.')
                     ->required()
                     ->native()
-                    ->extraInputAttributes(['data-select2' => 'true']),
+                    ->extraInputAttributes(['data-stock-select2' => 'true']),
                 self::quantityInput(),
                 Forms\Components\Select::make('reason')
                     ->options(array_combine(
@@ -103,7 +103,7 @@ class StockActions
                     ->live()
                     ->required()
                     ->native()
-                    ->extraInputAttributes(['data-select2' => 'true']),
+                    ->extraInputAttributes(['data-stock-select2' => 'true']),
                 self::movedOn('Date out'),
                 self::note()
                     ->required(fn (Get $get): bool => in_array($get('reason'), ['Correction', 'Other'], true)),
@@ -157,7 +157,7 @@ class StockActions
             ->live()
             ->required()
             ->native()
-            ->extraInputAttributes(['data-select2' => 'true']);
+            ->extraInputAttributes(['data-stock-select2' => 'true']);
     }
 
     protected static function productSelect(): Forms\Components\Select
@@ -176,7 +176,7 @@ class StockActions
                 : [])
             ->required()
             ->native()
-            ->extraInputAttributes(['data-select2' => 'true']);
+            ->extraInputAttributes(['data-stock-select2' => 'true']);
     }
 
     /** @return array<int, string> */

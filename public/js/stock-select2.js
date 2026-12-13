@@ -72,7 +72,6 @@
             width: '100%',
             minimumResultsForSearch: 0,
             dropdownParent: dropdownParent($el),
-            dropdownCssClass: 'stock-select2-dropdown',
         });
 
         // select2 changes the <select> value, then fires select2:select.

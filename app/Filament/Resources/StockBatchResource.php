@@ -31,7 +31,7 @@ class StockBatchResource extends Resource
                 Tables\Columns\TextColumn::make('product.name')->searchable()->wrap(),
                 Tables\Columns\TextColumn::make('batch_no')->label('Batch no.')->searchable()->fontFamily('mono'),
                 Tables\Columns\TextColumn::make('quantity')->label('Qty left')->numeric()->alignEnd()->sortable(),
-                Tables\Columns\TextColumn::make('production_date')->label('Produced')->date('d M Y')->sortable()->visibleFrom('md'),
+                Tables\Columns\TextColumn::make('production_date')->label('Produced')->date('d M Y')->sortable(),
                 Tables\Columns\TextColumn::make('expiry_date')
                     ->label('Expires')
                     ->date('d M Y')

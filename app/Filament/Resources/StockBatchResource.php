@@ -5,6 +5,8 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\StockBatchResource\Pages;
 use App\Models\StockBatch;
 use App\Models\User;
+use App\Services\Stock\BatchStockService;
+use Filament\Forms;
 use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
@@ -71,6 +73,25 @@ class StockBatchResource extends Resource
                     ->label('Hide finished batches')
                     ->query(fn (Builder $query): Builder => $query->where('quantity', '>', 0))
                     ->default(),
+            ])
+            ->actions([
+                // Dates only: quantity moves through Stock In / Stock Out so every change has a movement row.
+                Tables\Actions\EditAction::make()
+                    ->label('Edit dates')
+                    ->modalHeading(fn (StockBatch $r): string => "Edit dates: {$r->batch_no}")
+                    ->form([
+                        Forms\Components\DatePicker::make('production_date')
+                            ->required()
+                            ->maxDate(fn () => today()),
+                        Forms\Components\DatePicker::make('expiry_date')
+                            ->required()
+                            ->afterOrEqual('production_date'),
+                    ])
+                    ->using(function (StockBatch $record, array $data): StockBatch {
+                        app(BatchStockService::class)->updateDates($record, $data['production_date'], $data['expiry_date']);
+
+                        return $record;
+                    }),
             ])
             ->emptyStateHeading('No batches in stock')
             ->emptyStateDescription('Use Stock In to record the first batch.');

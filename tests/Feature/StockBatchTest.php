@@ -291,3 +291,59 @@ test('a normal stock movement below zero is refused instead of clamped', functio
     expect(fn () => $stock->applyMovement('wastage', -5))->toThrow(RuntimeException::class, 'Only 2 left');
     expect($stock->fresh()->quantity)->toBe(2)->and($stock->movements()->count())->toBe(0);
 });
+
+test('staff correct a wrongly keyed expiry date and the stock goes back on sale', function () {
+    $batch = batchIn('B1', 10, 2);
+    $this->travel(3)->days();
+    $this->artisan('stock:sync-batches')->assertSuccessful();
+    expect(onHand())->toBe(0);
+
+    Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
+        ->callTableAction('edit', $batch, [
+            'production_date' => today()->subDays(10)->toDateString(),
+            'expiry_date' => today()->addDays(30)->toDateString(),
+        ])
+        ->assertHasNoTableActionErrors();
+
+    $batch->refresh();
+    expect($batch->expiry_date->isSameDay(today()->addDays(30)))->toBeTrue()
+        ->and($batch->production_date->isSameDay(today()->subDays(10)))->toBeTrue()
+        ->and($batch->quantity)->toBe(10)
+        ->and(onHand())->toBe(10)
+        ->and(StockMovement::count())->toBe(1);
+});
+
+test('editing dates refuses expiry before production and a future production date', function () {
+    $batch = batchIn('B1', 10);
+    $before = $batch->expiry_date->toDateString();
+
+    Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
+        ->callTableAction('edit', $batch, [
+            'production_date' => today()->toDateString(),
+            'expiry_date' => today()->subDay()->toDateString(),
+        ])->assertHasTableActionErrors(['expiry_date'])
+        ->callTableAction('edit', $batch, [
+            'production_date' => today()->addDay()->toDateString(),
+            'expiry_date' => today()->addDays(5)->toDateString(),
+        ])->assertHasTableActionErrors(['production_date']);
+
+    expect($batch->fresh()->expiry_date->toDateString())->toBe($before);
+});
+
+test('only staff of the batch branch or HQ may edit its dates', function () {
+    $other = Branch::factory()->create();
+    $other->products()->attach($this->product->id, ['is_available' => true]);
+    $mine = batchIn('MINE', 5);
+    $theirs = batchIn('THEIRS', 5, 90, $other);
+
+    $staff = stockStaff($this->branch);
+    expect($staff->can('update', $mine))->toBeTrue()
+        ->and($staff->can('update', $theirs))->toBeFalse();
+
+    $hq = User::factory()->create();
+    $hq->assignRole('hq_admin');
+    expect($hq->can('update', $theirs))->toBeTrue();
+
+    $customer = User::factory()->create();
+    expect($customer->can('update', $mine))->toBeFalse();
+});

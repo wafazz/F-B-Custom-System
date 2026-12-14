@@ -5,7 +5,7 @@ namespace App\Policies;
 use App\Models\StockBatch;
 use App\Models\User;
 
-/** Read-only in the admin: stock only changes through Stock In / Stock Out. */
+/** Quantity only changes through Stock In / Stock Out; a batch's dates can be corrected. */
 class StockBatchPolicy
 {
     public function viewAny(User $user): bool
@@ -23,9 +23,16 @@ class StockBatchPolicy
         return false;
     }
 
+    /** Dates only (see StockBatchResource edit action), and only in the user's own branches. */
     public function update(User $user, StockBatch $record): bool
     {
-        return false;
+        if (! $user->canManageStock()) {
+            return false;
+        }
+
+        $ids = $user->stockBranchIds();
+
+        return $ids === null || in_array((int) $record->branch_id, $ids, true);
     }
 
     public function delete(User $user, StockBatch $record): bool

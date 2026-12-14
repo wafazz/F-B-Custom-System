@@ -157,6 +157,20 @@ class BatchStockService
     }
 
     /**
+     * Fix dates keyed in wrong at Stock In. Quantity is untouched (that only moves
+     * through Stock In / Out), but a new expiry can put units back on, or take them
+     * off, sale, so the branch count is recounted under the same lock.
+     */
+    public function updateDates(StockBatch $batch, string $productionDate, string $expiryDate): void
+    {
+        DB::transaction(function () use ($batch, $productionDate, $expiryDate) {
+            $stock = $this->lockStock($batch->branch_id, $batch->product_id);
+            $batch->update(['production_date' => $productionDate, 'expiry_date' => $expiryDate]);
+            $this->sync($stock);
+        });
+    }
+
+    /**
      * Recount a batch-tracked product at every branch that carries it. Run when
      * tracking is switched on, and nightly so stock that expired overnight stops
      * showing as available.

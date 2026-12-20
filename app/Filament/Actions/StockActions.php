@@ -28,9 +28,11 @@ class StockActions
                 self::branchSelect()
                     ->afterStateUpdated(fn (Set $set) => $set('product_id', null)),
                 self::productSelect()
+                    ->live()
                     ->helperText('Not listed? HQ switches on "Track batches" in Products.'),
                 Forms\Components\TextInput::make('batch_no')
                     ->label('Batch no.')
+                    ->hint(fn (Get $get): string => self::lastBatchHint($get))
                     ->required()
                     ->maxLength(50),
                 self::quantityInput(),
@@ -202,6 +204,19 @@ class StockActions
                 $b->quantity,
             )])
             ->all();
+    }
+
+    /** Newest batch recorded, narrowed to the branch and product picked so far. */
+    protected static function lastBatchHint(Get $get): string
+    {
+        $last = StockBatch::query()
+            ->forBranches(self::user()->stockBranchIds())
+            ->when($get('branch_id'), fn ($q, $id) => $q->where('branch_id', $id))
+            ->when($get('product_id'), fn ($q, $id) => $q->where('product_id', $id))
+            ->latest('id')
+            ->value('batch_no');
+
+        return $last === null ? 'No batch yet' : "Last: {$last}";
     }
 
     protected static function quantityInput(): Forms\Components\TextInput

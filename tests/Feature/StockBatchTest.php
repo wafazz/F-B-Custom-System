@@ -344,13 +344,13 @@ test('a normal stock movement below zero is refused instead of clamped', functio
     expect($stock->fresh()->quantity)->toBe(2)->and($stock->movements()->count())->toBe(0);
 });
 
-test('staff correct a wrongly keyed expiry date and the stock goes back on sale', function () {
+test('an admin corrects a wrongly keyed expiry date and the stock goes back on sale', function () {
     $batch = batchIn('B1', 10, 2);
     $this->travel(3)->days();
     $this->artisan('stock:sync-batches')->assertSuccessful();
     expect(onHand())->toBe(0);
 
-    Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
+    Livewire::actingAs(stockStaff($this->branch, 'hq_admin'))->test(ListStockBatches::class)
         ->callTableAction('edit', $batch, [
             'production_date' => today()->subDays(10)->toDateString(),
             'expiry_date' => today()->addDays(30)->toDateString(),
@@ -369,7 +369,7 @@ test('editing dates refuses expiry before production and a future production dat
     $batch = batchIn('B1', 10);
     $before = $batch->expiry_date->toDateString();
 
-    Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
+    Livewire::actingAs(stockStaff($this->branch, 'hq_admin'))->test(ListStockBatches::class)
         ->callTableAction('edit', $batch, [
             'production_date' => today()->toDateString(),
             'expiry_date' => today()->subDay()->toDateString(),
@@ -382,20 +382,69 @@ test('editing dates refuses expiry before production and a future production dat
     expect($batch->fresh()->expiry_date->toDateString())->toBe($before);
 });
 
-test('only staff of the batch branch or HQ may edit its dates', function () {
-    $other = Branch::factory()->create();
-    $other->products()->attach($this->product->id, ['is_available' => true]);
-    $mine = batchIn('MINE', 5);
-    $theirs = batchIn('THEIRS', 5, 90, $other);
+test('an admin edits batch no. and quantity left, and the change is in stock history', function () {
+    $batch = batchIn('B1', 10);
+    $admin = stockStaff($this->branch, 'hq_admin');
 
-    $staff = stockStaff($this->branch);
-    expect($staff->can('update', $mine))->toBeTrue()
-        ->and($staff->can('update', $theirs))->toBeFalse();
+    Livewire::actingAs($admin)->test(ListStockBatches::class)
+        ->callTableAction('edit', $batch, ['batch_no' => ' b7 ', 'quantity' => 4])
+        ->assertHasNoTableActionErrors();
 
-    $hq = User::factory()->create();
-    $hq->assignRole('hq_admin');
-    expect($hq->can('update', $theirs))->toBeTrue();
+    $move = StockMovement::latest('id')->first();
+    expect($batch->refresh()->batch_no)->toBe('B7')
+        ->and($batch->quantity)->toBe(4)
+        ->and(onHand())->toBe(4)
+        ->and(StockMovement::count())->toBe(2)
+        ->and($move->type)->toBe('adjustment')
+        ->and($move->quantity_change)->toBe(-6)
+        ->and($move->quantity_after)->toBe(4)
+        ->and($move->user_id)->toBe($admin->id);
+});
 
-    $customer = User::factory()->create();
-    expect($customer->can('update', $mine))->toBeFalse();
+test('editing a batch refuses a number already used and a negative quantity', function () {
+    $batch = batchIn('B1', 10);
+    batchIn('B2', 5);
+
+    Livewire::actingAs(stockStaff($this->branch, 'hq_admin'))->test(ListStockBatches::class)
+        ->callTableAction('edit', $batch, ['batch_no' => 'b2', 'quantity' => 3])
+        ->assertNotified('Batch B2 already exists for this product at this branch.');
+    Livewire::actingAs(stockStaff($this->branch, 'hq_admin'))->test(ListStockBatches::class)
+        ->callTableAction('edit', $batch, ['quantity' => -1])
+        ->assertHasTableActionErrors(['quantity']);
+
+    expect($batch->refresh()->batch_no)->toBe('B1')->and($batch->quantity)->toBe(10)->and(onHand())->toBe(15);
+});
+
+test('a sale made while an admin is editing is never overwritten', function () {
+    $batch = batchIn('B1', 10);
+    $admin = stockStaff($this->branch, 'hq_admin');
+    $page = Livewire::actingAs($admin)->test(ListStockBatches::class)->mountTableAction('edit', $batch);
+    sellBottles(2);
+
+    $page->setTableActionData(['quantity' => 12])->callMountedTableAction()
+        ->assertNotified('Stock changed while you were editing: 8 left now. Close and open Edit again.');
+    expect($batch->refresh()->quantity)->toBe(8);
+
+    // Quantity left alone: the other fields save and the sale stands.
+    $page->setTableActionData(['quantity' => 10, 'batch_no' => 'B3'])->callMountedTableAction()
+        ->assertHasNoTableActionErrors();
+    expect($batch->refresh()->batch_no)->toBe('B3')->and($batch->quantity)->toBe(8)->and(onHand())->toBe(8);
+});
+
+test('only admins may edit a batch', function () {
+    $batch = batchIn('B1', 5);
+
+    foreach (['ops_manager', 'mkt_manager', 'branch_manager', 'cashier', 'barista'] as $role) {
+        $user = stockStaff($this->branch, $role);
+        expect($user->can('update', $batch))->toBeFalse();
+        Livewire::actingAs($user)->test(ListStockBatches::class)
+            ->assertCanSeeTableRecords([$batch])
+            ->assertTableActionHidden('edit', $batch);
+    }
+    foreach (['super_admin', 'hq_admin'] as $role) {
+        $user = stockStaff($this->branch, $role);
+        expect($user->can('update', $batch))->toBeTrue();
+        Livewire::actingAs($user)->test(ListStockBatches::class)->assertTableActionVisible('edit', $batch);
+    }
+    expect(User::factory()->create()->can('update', $batch))->toBeFalse();
 });

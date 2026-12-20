@@ -7,10 +7,13 @@ use App\Models\StockBatch;
 use App\Models\User;
 use App\Services\Stock\BatchStockService;
 use Filament\Forms;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
+use Filament\Support\Exceptions\Halt;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use RuntimeException;
 
 class StockBatchResource extends Resource
 {
@@ -75,11 +78,23 @@ class StockBatchResource extends Resource
                     ->default(),
             ])
             ->actions([
-                // Dates only: quantity moves through Stock In / Stock Out so every change has a movement row.
+                // Admins only (StockBatchPolicy::update). Staff change quantity through Stock In / Stock Out.
                 Tables\Actions\EditAction::make()
-                    ->label('Edit dates')
-                    ->modalHeading(fn (StockBatch $r): string => "Edit dates: {$r->batch_no}")
+                    ->modalHeading(fn (StockBatch $r): string => "Edit batch: {$r->batch_no}")
+                    ->mutateRecordDataUsing(fn (array $data): array => [...$data, 'seen_quantity' => $data['quantity']])
                     ->form([
+                        Forms\Components\Hidden::make('seen_quantity'),
+                        Forms\Components\TextInput::make('batch_no')
+                            ->label('Batch no.')
+                            ->required()
+                            ->maxLength(50),
+                        Forms\Components\TextInput::make('quantity')
+                            ->label('Qty left')
+                            ->integer()
+                            ->minValue(0)
+                            ->maxValue(100000)
+                            ->required()
+                            ->helperText('A change here is recorded in Stock history.'),
                         Forms\Components\DatePicker::make('production_date')
                             ->required()
                             ->maxDate(fn () => today()),
@@ -88,9 +103,21 @@ class StockBatchResource extends Resource
                             ->afterOrEqual('production_date'),
                     ])
                     ->using(function (StockBatch $record, array $data): StockBatch {
-                        app(BatchStockService::class)->updateDates($record, $data['production_date'], $data['expiry_date']);
+                        try {
+                            return app(BatchStockService::class)->correct(
+                                $record,
+                                $data['batch_no'],
+                                $data['production_date'],
+                                $data['expiry_date'],
+                                (int) $data['quantity'],
+                                (int) $data['seen_quantity'],
+                                auth()->id(),
+                            );
+                        } catch (RuntimeException $e) {
+                            Notification::make()->title($e->getMessage())->danger()->send();
 
-                        return $record;
+                            throw new Halt;
+                        }
                     }),
             ])
             ->emptyStateHeading('No batches in stock')

@@ -113,6 +113,31 @@ test('same batch tops up, but not with different dates', function () {
     expect(onHand())->toBe(15);
 });
 
+test('stock in shows the last batch no. for the chosen branch and product', function () {
+    $other = Branch::factory()->create();
+    $second = Product::factory()->create(['track_batches' => true]);
+    $this->branch->products()->attach($second->id, ['is_available' => true]);
+    batchIn('MINE-1', 5);
+    batchIn('MINE-2', 5);
+    batchIn('THEIRS-9', 5, branch: $other);
+
+    // Staff never see another branch's number, even though it is newer.
+    Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
+        ->mountAction('stockIn')
+        ->assertSee('Last: MINE-2')
+        ->assertDontSee('Last: THEIRS-9')
+        ->setActionData(['product_id' => $second->id])
+        ->assertSee('No batch yet')
+        ->setActionData(['product_id' => $this->product->id])
+        ->assertSee('Last: MINE-2');
+
+    Livewire::actingAs(stockStaff($this->branch, 'super_admin'))->test(ListStockBatches::class)
+        ->mountAction('stockIn')
+        ->assertSee('Last: THEIRS-9')
+        ->setActionData(['branch_id' => $this->branch->id])
+        ->assertSee('Last: MINE-2');
+});
+
 test('staff record stock out with a reason', function () {
     $batch = batchIn('B1', 20);
 

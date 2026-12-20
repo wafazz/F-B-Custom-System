@@ -35,7 +35,11 @@ class StockActions
                     ->label('Batch no.')
                     ->hint(fn (Get $get): string => self::highestBatchHint($get))
                     ->live(debounce: 400)
-                    ->helperText(fn (Get $get): ?HtmlString => self::batchNoStatus($get))
+                    ->helperText(fn (Get $get): ?HtmlString => self::batchNoStatus(
+                        $get('batch_no'),
+                        $get('branch_id'),
+                        $get('product_id'),
+                    ))
                     ->required()
                     ->maxLength(50),
                 self::quantityInput(),
@@ -225,32 +229,37 @@ class StockActions
         return $highest === null ? 'No batch yet' : "Highest: {$highest}";
     }
 
-    /** Says, while typing, whether the batch no. is new for the chosen branch and product. */
-    protected static function batchNoStatus(Get $get): ?HtmlString
+    /**
+     * Says, while typing, whether the batch no. is new for the branch and product.
+     * Pass the batch being edited so it does not clash with itself.
+     */
+    public static function batchNoStatus(mixed $batchNo, mixed $branchId, mixed $productId, ?StockBatch $editing = null): ?HtmlString
     {
         // Same clean-up as BatchStockService::stockIn(), so both compare the same value.
-        $batchNo = mb_strtoupper(trim((string) $get('batch_no')));
-        if ($batchNo === '') {
+        $batchNo = mb_strtoupper(trim((string) $batchNo));
+        if ($batchNo === '' || $batchNo === $editing?->batch_no) {
             return null;
         }
-        if (! $get('branch_id') || ! $get('product_id')) {
+        if (! $branchId || ! $productId) {
             return new HtmlString('Pick a branch and product to check this batch no.');
         }
 
         $batch = StockBatch::query()
             ->forBranches(self::user()->stockBranchIds())
-            ->where('branch_id', $get('branch_id'))
-            ->where('product_id', $get('product_id'))
+            ->where('branch_id', $branchId)
+            ->where('product_id', $productId)
             ->where('batch_no', $batchNo)
+            ->when($editing, fn ($q) => $q->whereKeyNot($editing->id))
             ->first();
 
         [$color, $status, $detail] = $batch === null
-            ? ['success', 'AVAILABLE', 'New batch, you can proceed.']
+            ? ['success', 'AVAILABLE', $editing ? 'You can use this no.' : 'New batch, you can proceed.']
             : ['danger', 'ALREADY EXISTS', sprintf(
-                'Produced %s, expires %s, %d left. Use the same dates to add to it, or enter another no.',
+                'Produced %s, expires %s, %d left. %s',
                 $batch->production_date->format('d M Y'),
                 $batch->expiry_date->format('d M Y'),
                 $batch->quantity,
+                $editing ? 'Enter another no.' : 'Use the same dates to add to it, or enter another no.',
             )];
 
         return new HtmlString(

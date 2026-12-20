@@ -415,6 +415,28 @@ test('editing a batch refuses a number already used and a negative quantity', fu
     expect($batch->refresh()->batch_no)->toBe('B1')->and($batch->quantity)->toBe(10)->and(onHand())->toBe(15);
 });
 
+test('editing a batch says while typing whether the new batch no. is available', function () {
+    $batch = batchIn('B1', 10);
+    batchIn('B2', 5);
+    batchIn('B3', 5, branch: Branch::factory()->create());
+
+    Livewire::actingAs(stockStaff($this->branch, 'hq_admin'))->test(ListStockBatches::class)
+        ->mountTableAction('edit', $batch)
+        ->assertDontSee('AVAILABLE')
+        ->assertDontSee('ALREADY EXISTS')
+        ->setTableActionData(['batch_no' => 'b2'])
+        ->assertSee('ALREADY EXISTS')
+        ->assertSee('5 left. Enter another no.')
+        // Used at another branch only, so it is free here.
+        ->setTableActionData(['batch_no' => 'B3'])
+        ->assertSee('AVAILABLE')
+        ->assertDontSee('ALREADY EXISTS')
+        // Back to its own number: nothing to warn about.
+        ->setTableActionData(['batch_no' => ' b1 '])
+        ->assertDontSee('AVAILABLE')
+        ->assertDontSee('ALREADY EXISTS');
+});
+
 test('a sale made while an admin is editing is never overwritten', function () {
     $batch = batchIn('B1', 10);
     $admin = stockStaff($this->branch, 'hq_admin');

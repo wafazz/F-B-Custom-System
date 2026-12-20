@@ -2,17 +2,20 @@
 
 namespace App\Filament\Resources;
 
+use App\Filament\Actions\StockActions;
 use App\Filament\Resources\StockBatchResource\Pages;
 use App\Models\StockBatch;
 use App\Models\User;
 use App\Services\Stock\BatchStockService;
 use Filament\Forms;
+use Filament\Forms\Get;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Support\Exceptions\Halt;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 use RuntimeException;
 
 class StockBatchResource extends Resource
@@ -86,6 +89,13 @@ class StockBatchResource extends Resource
                         Forms\Components\Hidden::make('seen_quantity'),
                         Forms\Components\TextInput::make('batch_no')
                             ->label('Batch no.')
+                            ->live(debounce: 400)
+                            ->helperText(fn (Get $get, StockBatch $record): ?HtmlString => StockActions::batchNoStatus(
+                                $get('batch_no'),
+                                $record->branch_id,
+                                $record->product_id,
+                                $record,
+                            ))
                             ->required()
                             ->maxLength(50),
                         Forms\Components\TextInput::make('quantity')

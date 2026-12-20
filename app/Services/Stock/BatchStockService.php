@@ -157,16 +157,55 @@ class BatchStockService
     }
 
     /**
-     * Fix dates keyed in wrong at Stock In. Quantity is untouched (that only moves
-     * through Stock In / Out), but a new expiry can put units back on, or take them
-     * off, sale, so the branch count is recounted under the same lock.
+     * Admin fix for a batch keyed in wrong. A quantity change is written to stock
+     * history as an adjustment, and the branch count is recounted under the same lock
+     * because a new expiry can also put units back on, or take them off, sale.
+     *
+     * @param  int  $seenQuantity  quantity shown when the form was opened, so a sale made
+     *                             in the meantime is never overwritten
      */
-    public function updateDates(StockBatch $batch, string $productionDate, string $expiryDate): void
-    {
-        DB::transaction(function () use ($batch, $productionDate, $expiryDate) {
+    public function correct(
+        StockBatch $batch,
+        string $batchNo,
+        string $productionDate,
+        string $expiryDate,
+        int $quantity,
+        int $seenQuantity,
+        ?int $userId = null,
+    ): StockBatch {
+        if ($quantity < 0) {
+            throw new RuntimeException('Quantity cannot be below 0.');
+        }
+        $batchNo = mb_strtoupper(trim($batchNo));
+        if ($batchNo === '') {
+            throw new RuntimeException('Enter a batch no.');
+        }
+
+        return DB::transaction(function () use ($batch, $batchNo, $productionDate, $expiryDate, $quantity, $seenQuantity, $userId) {
             $stock = $this->lockStock($batch->branch_id, $batch->product_id);
-            $batch->update(['production_date' => $productionDate, 'expiry_date' => $expiryDate]);
+            $batch = StockBatch::query()->lockForUpdate()->findOrFail($batch->id);
+
+            if ($quantity !== $seenQuantity && $batch->quantity !== $seenQuantity) {
+                throw new RuntimeException("Stock changed while you were editing: {$batch->quantity} left now. Close and open Edit again.");
+            }
+
+            $taken = StockBatch::query()
+                ->where('branch_id', $batch->branch_id)
+                ->where('product_id', $batch->product_id)
+                ->where('batch_no', $batchNo)
+                ->whereKeyNot($batch->id)
+                ->exists();
+            if ($taken) {
+                throw new RuntimeException("Batch {$batchNo} already exists for this product at this branch.");
+            }
+
+            $batch->update(['batch_no' => $batchNo, 'production_date' => $productionDate, 'expiry_date' => $expiryDate]);
+            if ($quantity !== $seenQuantity) {
+                $this->move($stock, $batch, 'adjustment', $quantity - $seenQuantity, 'Admin edit', $batch, $userId);
+            }
             $this->sync($stock);
+
+            return $batch;
         });
     }
 

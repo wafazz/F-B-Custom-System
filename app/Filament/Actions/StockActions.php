@@ -13,6 +13,7 @@ use Filament\Forms\Get;
 use Filament\Forms\Set;
 use Filament\Notifications\Notification;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Support\HtmlString;
 use RuntimeException;
 
 class StockActions
@@ -33,6 +34,8 @@ class StockActions
                 Forms\Components\TextInput::make('batch_no')
                     ->label('Batch no.')
                     ->hint(fn (Get $get): string => self::highestBatchHint($get))
+                    ->live(debounce: 400)
+                    ->helperText(fn (Get $get): ?HtmlString => self::batchNoStatus($get))
                     ->required()
                     ->maxLength(50),
                 self::quantityInput(),
@@ -220,6 +223,39 @@ class StockActions
             ->last();
 
         return $highest === null ? 'No batch yet' : "Highest: {$highest}";
+    }
+
+    /** Says, while typing, whether the batch no. is new for the chosen branch and product. */
+    protected static function batchNoStatus(Get $get): ?HtmlString
+    {
+        // Same clean-up as BatchStockService::stockIn(), so both compare the same value.
+        $batchNo = mb_strtoupper(trim((string) $get('batch_no')));
+        if ($batchNo === '') {
+            return null;
+        }
+        if (! $get('branch_id') || ! $get('product_id')) {
+            return new HtmlString('Pick a branch and product to check this batch no.');
+        }
+
+        $batch = StockBatch::query()
+            ->forBranches(self::user()->stockBranchIds())
+            ->where('branch_id', $get('branch_id'))
+            ->where('product_id', $get('product_id'))
+            ->where('batch_no', $batchNo)
+            ->first();
+
+        [$color, $status, $detail] = $batch === null
+            ? ['success', 'AVAILABLE', 'New batch, you can proceed.']
+            : ['danger', 'ALREADY EXISTS', sprintf(
+                'Produced %s, expires %s, %d left. Use the same dates to add to it, or enter another no.',
+                $batch->production_date->format('d M Y'),
+                $batch->expiry_date->format('d M Y'),
+                $batch->quantity,
+            )];
+
+        return new HtmlString(
+            "<span role=\"status\"><strong style=\"color: rgb(var(--{$color}-600))\">{$status}</strong> · {$detail}</span>",
+        );
     }
 
     protected static function quantityInput(): Forms\Components\TextInput

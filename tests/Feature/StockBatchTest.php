@@ -139,6 +139,32 @@ test('stock in shows the highest batch no. for the chosen branch and product', f
         ->assertSee('Highest: B10');
 });
 
+test('stock in says while typing whether the batch no. is available', function () {
+    $other = Branch::factory()->create();
+    batchIn('B10', 5);
+    batchIn('B25', 5, branch: $other);
+
+    Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
+        ->mountAction('stockIn')
+        ->assertDontSee('AVAILABLE')
+        ->setActionData(['batch_no' => 'B10'])
+        ->assertSee('Pick a branch and product to check')
+        ->setActionData(['product_id' => $this->product->id])
+        ->assertSee('ALREADY EXISTS')
+        ->assertSee('5 left')
+        ->setActionData(['batch_no' => ' b10 '])
+        ->assertSee('ALREADY EXISTS')
+        // Used at another branch only, so it is free here.
+        ->setActionData(['batch_no' => 'B25'])
+        ->assertSee('AVAILABLE')
+        ->assertDontSee('ALREADY EXISTS')
+        ->setActionData(stockInForm(['batch_no' => 'B25']))
+        ->callMountedAction()
+        ->assertHasNoActionErrors();
+
+    expect(StockBatch::where('branch_id', $this->branch->id)->where('batch_no', 'B25')->value('quantity'))->toBe(50);
+});
+
 test('staff record stock out with a reason', function () {
     $batch = batchIn('B1', 20);
 

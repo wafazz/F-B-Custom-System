@@ -113,29 +113,30 @@ test('same batch tops up, but not with different dates', function () {
     expect(onHand())->toBe(15);
 });
 
-test('stock in shows the last batch no. for the chosen branch and product', function () {
+test('stock in shows the highest batch no. for the chosen branch and product', function () {
     $other = Branch::factory()->create();
     $second = Product::factory()->create(['track_batches' => true]);
     $this->branch->products()->attach($second->id, ['is_available' => true]);
-    batchIn('MINE-1', 5);
-    batchIn('MINE-2', 5);
-    batchIn('THEIRS-9', 5, branch: $other);
+    // Keyed in out of order: 10 is the highest, though 9 is newer and sorts later as text.
+    batchIn('B10', 5);
+    batchIn('B9', 5);
+    batchIn('B25', 5, branch: $other);
 
-    // Staff never see another branch's number, even though it is newer.
+    // Staff never see another branch's number, even though it is higher.
     Livewire::actingAs(stockStaff($this->branch))->test(ListStockBatches::class)
         ->mountAction('stockIn')
-        ->assertSee('Last: MINE-2')
-        ->assertDontSee('Last: THEIRS-9')
+        ->assertSee('Highest: B10')
+        ->assertDontSee('Highest: B25')
         ->setActionData(['product_id' => $second->id])
         ->assertSee('No batch yet')
         ->setActionData(['product_id' => $this->product->id])
-        ->assertSee('Last: MINE-2');
+        ->assertSee('Highest: B10');
 
     Livewire::actingAs(stockStaff($this->branch, 'super_admin'))->test(ListStockBatches::class)
         ->mountAction('stockIn')
-        ->assertSee('Last: THEIRS-9')
+        ->assertSee('Highest: B25')
         ->setActionData(['branch_id' => $this->branch->id])
-        ->assertSee('Last: MINE-2');
+        ->assertSee('Highest: B10');
 });
 
 test('staff record stock out with a reason', function () {

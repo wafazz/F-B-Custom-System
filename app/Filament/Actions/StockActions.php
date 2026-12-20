@@ -32,7 +32,7 @@ class StockActions
                     ->helperText('Not listed? HQ switches on "Track batches" in Products.'),
                 Forms\Components\TextInput::make('batch_no')
                     ->label('Batch no.')
-                    ->hint(fn (Get $get): string => self::lastBatchHint($get))
+                    ->hint(fn (Get $get): string => self::highestBatchHint($get))
                     ->required()
                     ->maxLength(50),
                 self::quantityInput(),
@@ -206,17 +206,20 @@ class StockActions
             ->all();
     }
 
-    /** Newest batch recorded, narrowed to the branch and product picked so far. */
-    protected static function lastBatchHint(Get $get): string
+    /** Highest batch no. recorded, narrowed to the branch and product picked so far. */
+    protected static function highestBatchHint(Get $get): string
     {
-        $last = StockBatch::query()
+        // batch_no is free text, so SQL max() would rank B9 above B10.
+        $highest = StockBatch::query()
             ->forBranches(self::user()->stockBranchIds())
             ->when($get('branch_id'), fn ($q, $id) => $q->where('branch_id', $id))
             ->when($get('product_id'), fn ($q, $id) => $q->where('product_id', $id))
-            ->latest('id')
-            ->value('batch_no');
+            ->distinct()
+            ->pluck('batch_no')
+            ->sort(SORT_NATURAL)
+            ->last();
 
-        return $last === null ? 'No batch yet' : "Last: {$last}";
+        return $highest === null ? 'No batch yet' : "Highest: {$highest}";
     }
 
     protected static function quantityInput(): Forms\Components\TextInput

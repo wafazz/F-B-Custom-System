@@ -33,3 +33,9 @@ Schedule::command('stock:sync-batches')
     ->dailyAt('00:01')
     ->withoutOverlapping()
     ->appendOutputTo(storage_path('logs/scheduler.log'));
+
+// Operations: create checklists and tasks, send reminders, mark late work.
+Schedule::command('occ:tick')
+    ->everyFiveMinutes()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/scheduler.log'));

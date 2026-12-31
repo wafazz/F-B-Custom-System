@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Bell,
     Camera,
@@ -201,6 +201,8 @@ export default function Profile({ profile, loyalty, branches, recent_orders }: P
         });
     }
 
+    const isStaff = (usePage().props as unknown as { auth: { is_staff?: boolean } }).auth.is_staff;
+
     function logout() {
         router.post('/logout');
     }
@@ -278,6 +280,12 @@ export default function Profile({ profile, loyalty, branches, recent_orders }: P
                     <LogOut className="size-4" />
                 </button>
             </header>
+
+            {isStaff && (
+                <Link href="/staff" className="border-border bg-card mb-4 block rounded-2xl border p-4 text-sm font-bold shadow-sm">
+                    Staff app: checklists, tasks and leave
+                </Link>
+            )}
 
             <section className="mb-4">
                 <div className="mb-2 flex items-center justify-between">

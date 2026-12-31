@@ -5,6 +5,9 @@ namespace App\Providers;
 use App\Events\OrderStatusChanged;
 use App\Filament\Resources\StockBatchResource;
 use App\Listeners\SendOrderPreparingPush;
+use App\Models\Occ\ChecklistRun;
+use App\Models\Occ\LeaveRequest;
+use App\Models\Occ\OccTask;
 use App\Models\Order;
 use App\Models\StockBatch;
 use App\Models\StockMovement;
@@ -42,6 +45,19 @@ class AppServiceProvider extends ServiceProvider
             }
 
             return $user->isStockOnlyStaff() && ! in_array($class, [Order::class, StockBatch::class, StockMovement::class], true)
+                ? false
+                : null;
+        });
+
+        // An owner who is not also an admin only gets the Operations records.
+        Gate::before(function ($user, string $ability, array $arguments) {
+            $model = $arguments[0] ?? null;
+            $class = is_object($model) ? $model::class : $model;
+            if (! $user instanceof User || ! is_string($class) || ! is_subclass_of($class, Model::class)) {
+                return null;
+            }
+
+            return $user->isOwnerOnly() && ! in_array($class, [Order::class, ChecklistRun::class, OccTask::class, LeaveRequest::class], true)
                 ? false
                 : null;
         });

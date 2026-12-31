@@ -33,6 +33,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'pos' => \App\Http\Middleware\EnsurePosSession::class,
             'pos.token' => \App\Http\Middleware\EnsurePosToken::class,
+            'staff' => \App\Http\Middleware\EnsureStaff::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

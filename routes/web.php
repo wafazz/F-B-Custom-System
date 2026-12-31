@@ -11,6 +11,9 @@ use App\Http\Controllers\Pos\RewardPickupController as PosRewardPickupController
 use App\Http\Controllers\Pos\ShiftController as PosShiftController;
 use App\Http\Controllers\Pos\StockController as PosStockController;
 use App\Http\Controllers\Pos\WalkInController;
+use App\Http\Controllers\Staff\CaptureController as StaffCaptureController;
+use App\Http\Controllers\Staff\LeaveController as StaffLeaveController;
+use App\Http\Controllers\Staff\WorkController as StaffWorkController;
 use App\Http\Controllers\Web\AccountController;
 use App\Http\Controllers\Web\DailyCheckInController;
 use App\Http\Controllers\Web\DisplayController;
@@ -215,6 +218,26 @@ Route::prefix('pos')->name('pos.')->group(function () {
         Route::post('shift/{shift}/movements', [PosShiftController::class, 'recordMovement'])->name('shift.movements');
         Route::get('shift/{shift}/report', [PosShiftController::class, 'report'])->name('shift.report');
     });
+});
+
+// Staff operations: checklists, tasks and leave
+Route::prefix('staff')->name('staff.')->middleware(['auth', 'staff'])->group(function () {
+    Route::get('/', [StaffWorkController::class, 'today'])->name('today');
+    Route::get('checklists/{run}', [StaffWorkController::class, 'checklist'])->name('checklist');
+    Route::post('checklists/{run}', [StaffWorkController::class, 'submitChecklist'])->name('checklist.submit');
+    Route::get('tasks/{task}', [StaffWorkController::class, 'task'])->name('task');
+    Route::post('tasks/{task}', [StaffWorkController::class, 'submitTask'])->name('task.submit');
+
+    Route::post('capture/token', [StaffCaptureController::class, 'token'])->middleware('throttle:60,1')->name('capture.token');
+    Route::post('capture', [StaffCaptureController::class, 'store'])->middleware('throttle:60,1')->name('capture.store');
+    Route::get('photos/{photo}', [StaffCaptureController::class, 'show'])->name('photo');
+
+    Route::get('leave', [StaffLeaveController::class, 'index'])->name('leave');
+    Route::post('leave', [StaffLeaveController::class, 'store'])->middleware('throttle:10,1')->name('leave.store');
+    Route::get('leave/{leave}/attachment', [StaffLeaveController::class, 'attachment'])->name('leave.attachment');
+    Route::get('approvals', [StaffLeaveController::class, 'approvals'])->name('approvals');
+    Route::post('leave/{leave}/approve', [StaffLeaveController::class, 'approve'])->name('leave.approve');
+    Route::post('leave/{leave}/reject', [StaffLeaveController::class, 'reject'])->name('leave.reject');
 });
 
 // TV Display (token-authed, no user session)

@@ -43,6 +43,7 @@ class RolesAndPermissionsSeeder extends Seeder
     {
         return [
             'super_admin' => 'Full system access — Star Coffee owner / lead developer',
+            'owner' => 'Business owner: operations records and final leave approval',
             'hq_admin' => 'HQ-level access except billing',
             'ops_manager' => 'Operations: branches, staff, orders, stock',
             'mkt_manager' => 'Marketing: promo, voucher, loyalty, segments',
@@ -121,6 +122,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'branch_manager' => $branchManagerScope,
             'cashier' => array_merge($readBranch, $readBranchStaff, $readCatalog, $readStock, $manageOrder),
             'barista' => array_merge($readBranch, $readCatalog, $manageOrder),
+            'owner' => [],
             'customer' => [],
         ];
     }

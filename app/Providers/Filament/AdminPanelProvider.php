@@ -44,6 +44,10 @@ class AdminPanelProvider extends PanelProvider
             ->login()
             ->profile(EditProfile::class, isSimple: false)
             ->userMenuItems([
+                'staff-app' => MenuItem::make()
+                    ->label('Staff app')
+                    ->icon('heroicon-o-device-phone-mobile')
+                    ->url('/staff'),
                 'change-password' => MenuItem::make()
                     ->label('Change password')
                     ->icon('heroicon-o-key')

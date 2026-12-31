@@ -26,6 +26,7 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'is_staff' => fn () => (bool) $request->user()?->isStaffMember(),
                 'unread_notifications' => function () use ($request) {
                     $user = $request->user();
 

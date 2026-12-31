@@ -87,11 +87,37 @@ class User extends Authenticatable implements FilamentUser
             ->withTimestamps();
     }
 
+    public const STAFF_ROLES = ['super_admin', 'owner', 'hq_admin', 'ops_manager', 'mkt_manager', 'branch_manager', 'cashier', 'barista'];
+
+    public function isStaffMember(): bool
+    {
+        return $this->hasAnyRole(self::STAFF_ROLES);
+    }
+
+    /** Owner and HQ admin: see every branch's records and give final approval. */
+    public function isOccAdmin(): bool
+    {
+        return $this->hasAnyRole(['super_admin', 'hq_admin', 'owner']);
+    }
+
+    /** An owner with no admin role: the admin panel shows them Operations and nothing else. */
+    public function isOwnerOnly(): bool
+    {
+        return $this->hasRole('owner') && ! $this->hasAnyRole(['super_admin', 'hq_admin']);
+    }
+
+    /** @return list<int> Branches this user actively works at. */
+    public function activeBranchIds(): array
+    {
+        return $this->branches()->wherePivot('is_active', true)->pluck('branches.id')
+            ->map(fn ($id): int => (int) $id)->unique()->values()->all();
+    }
+
     /** Staff who are not HQ / admin: the admin panel shows them Stock and nothing else. */
     public function isStockOnlyStaff(): bool
     {
         return $this->hasAnyRole(['ops_manager', 'mkt_manager', 'branch_manager', 'cashier', 'barista'])
-            && ! $this->hasAnyRole(['super_admin', 'hq_admin']);
+            && ! $this->hasAnyRole(['super_admin', 'hq_admin', 'owner']);
     }
 
     /** Staff who can record stock in / out in the admin panel. */
@@ -134,15 +160,7 @@ class User extends Authenticatable implements FilamentUser
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return $this->hasAnyRole([
-            'super_admin',
-            'hq_admin',
-            'ops_manager',
-            'mkt_manager',
-            'branch_manager',
-            'cashier',
-            'barista',
-        ]);
+        return $this->isStaffMember();
     }
 
     /**

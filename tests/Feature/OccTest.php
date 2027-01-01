@@ -200,6 +200,24 @@ it('takes leave through replacement, manager and admin, then hands over tasks', 
     $this->actingAs($third)->post('/staff/leave', [...$data, 'replacement_user_id' => $staff->id])->assertSessionHasErrors('replacement_user_id');
 });
 
+it('limits branch staff to replacements from their own branch', function () {
+    $staff = occUser('barista', $this->branch);
+    $colleague = occUser('cashier', $this->branch);
+    occUser('barista', $this->other);
+    $hq = occUser('hq_admin');
+    $otherHq = occUser('ops_manager');
+    $unassigned = occUser('barista');
+    $service = app(LeaveService::class);
+
+    expect($service->replacementOptions($staff)->pluck('id')->all())->toBe([$colleague->id])
+        ->and($service->replacementOptions($unassigned))->toBeEmpty()
+        ->and($service->replacementOptions($hq)->pluck('id')->all())->toContain($otherHq->id);
+
+    $this->actingAs($unassigned)->post('/staff/leave', [
+        'type' => 'annual', 'start_date' => '2027-01-04', 'end_date' => '2027-01-05', 'reason' => 'Trip', 'replacement_user_id' => $hq->id,
+    ])->assertSessionHasErrors('replacement_user_id');
+});
+
 it('skips the manager step for a manager and needs a reason to reject', function () {
     $manager = occUser('branch_manager', $this->branch);
     $cover = occUser('barista', $this->branch);

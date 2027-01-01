@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\Models\Role;
 
 uses(RefreshDatabase::class);
 
@@ -300,4 +301,17 @@ it('offers logout on a 403 page and sends the person to login', function () {
     $this->assertGuest();
 
     $this->actingAs($customer)->post('/logout')->assertRedirect('/');
+});
+
+it('creates missing staff roles on migrate without touching existing ones', function () {
+    $staff = occUser('barista', $this->branch);
+    $permissions = Role::findByName('barista', 'web')->permissions()->count();
+    Role::findByName('owner', 'web')->delete();
+
+    (require database_path('migrations/2027_01_01_000100_create_missing_staff_roles.php'))->up();
+
+    expect(Role::whereIn('name', User::STAFF_ROLES)->count())->toBe(count(User::STAFF_ROLES))
+        ->and($permissions)->toBeGreaterThan(0)
+        ->and(Role::findByName('barista', 'web')->permissions()->count())->toBe($permissions);
+    $this->actingAs($staff)->get('/staff/leave')->assertOk();
 });

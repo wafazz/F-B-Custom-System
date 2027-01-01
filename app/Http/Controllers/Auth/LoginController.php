@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Services\Occ\OccAccess;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -54,6 +55,12 @@ class LoginController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->intended('/branches');
+        return redirect()->intended($this->home($request));
+    }
+
+    /** Where to land when no page was asked for first: branch staff go to their work. */
+    private function home(Request $request): string
+    {
+        return $request->user()?->hasAnyRole(OccAccess::FLOOR_ROLES) ? '/staff' : '/branches';
     }
 }

@@ -7,7 +7,8 @@ interface Item {
     id: number;
     label: string;
     photo_required: boolean;
-    photos: number;
+    before: number;
+    after: number;
     is_done: boolean;
     skip_reason: string | null;
     note: string | null;
@@ -28,10 +29,19 @@ interface Run {
 
 type Answer = { is_done: boolean; skip_reason: string; note: string };
 
-export default function StaffChecklist({ run, errors }: { run: Run; errors: Record<string, string> }) {
+export default function StaffChecklist({
+    run,
+    errors,
+}: {
+    run: Run;
+    errors: Record<string, string>;
+}) {
     const [answers, setAnswers] = useState<Record<number, Answer>>(() =>
         Object.fromEntries(
-            run.items.map((i) => [i.id, { is_done: i.is_done, skip_reason: i.skip_reason ?? '', note: i.note ?? '' }]),
+            run.items.map((i) => [
+                i.id,
+                { is_done: i.is_done, skip_reason: i.skip_reason ?? '', note: i.note ?? '' },
+            ]),
         ),
     );
     const [busy, setBusy] = useState(false);
@@ -45,7 +55,12 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
         router.post(
             `/staff/checklists/${run.id}`,
             { items: answers },
-            { preserveScroll: true, preserveState: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => setBusy(true),
+                onFinish: () => setBusy(false),
+            },
         );
     }
 
@@ -67,9 +82,13 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
             <ul className="space-y-3">
                 {run.items.map((item) => {
                     const answer = answers[item.id];
-                    const needsPhoto = item.photo_required && item.photos === 0;
+                    const needsPhoto =
+                        item.photo_required && (item.before === 0 || item.after === 0);
                     return (
-                        <li key={item.id} className="border-border bg-card space-y-2 rounded-md border p-3">
+                        <li
+                            key={item.id}
+                            className="border-border bg-card space-y-2 rounded-md border p-3"
+                        >
                             <label className="flex min-h-11 items-center gap-3">
                                 <input
                                     type="checkbox"
@@ -81,18 +100,48 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
                                 <span className="min-w-0 break-words">{item.label}</span>
                             </label>
                             {item.photo_required && (
-                                <p className="text-muted-foreground text-xs">
-                                    {item.photos > 0 ? `${item.photos} photo saved` : 'Photo needed before you can tick this.'}
-                                </p>
+                                <div className="space-y-3">
+                                    {(['before', 'after'] as const).map((kind) => (
+                                        <div key={kind} className="space-y-1">
+                                            <p className="text-xs font-semibold">
+                                                {kind === 'before'
+                                                    ? '1. Before photo'
+                                                    : '2. After photo'}
+                                                {item[kind] > 0 && (
+                                                    <span className="font-normal text-emerald-700">
+                                                        {' '}
+                                                        · saved
+                                                    </span>
+                                                )}
+                                            </p>
+                                            {!locked &&
+                                                (kind === 'after' && item.before === 0 ? (
+                                                    <p className="text-muted-foreground text-xs">
+                                                        Take the before photo first.
+                                                    </p>
+                                                ) : (
+                                                    <LiveCapture
+                                                        subject="item"
+                                                        id={item.id}
+                                                        kind={kind}
+                                                        label={
+                                                            item[kind] > 0
+                                                                ? 'Retake'
+                                                                : 'Open camera'
+                                                        }
+                                                        onDone={() =>
+                                                            router.reload({ only: ['run'] })
+                                                        }
+                                                    />
+                                                ))}
+                                        </div>
+                                    ))}
+                                </div>
                             )}
-                            {!locked && item.photo_required && (
-                                <LiveCapture
-                                    subject="item"
-                                    id={item.id}
-                                    kind="item"
-                                    label={item.photos > 0 ? 'Retake photo' : 'Open camera'}
-                                    onDone={() => router.reload({ only: ['run'] })}
-                                />
+                            {!locked && needsPhoto && (
+                                <p className="text-muted-foreground text-xs">
+                                    Both photos are needed before you can tick this.
+                                </p>
                             )}
                             {!locked && (
                                 <>
@@ -102,7 +151,9 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
                                             placeholder="Reason if not done (required)"
                                             maxLength={255}
                                             value={answer.skip_reason}
-                                            onChange={(e) => set(item.id, { skip_reason: e.target.value })}
+                                            onChange={(e) =>
+                                                set(item.id, { skip_reason: e.target.value })
+                                            }
                                             className="border-border bg-background min-h-11 w-full rounded-md border px-3 text-sm"
                                         />
                                     )}
@@ -116,8 +167,12 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
                                     />
                                 </>
                             )}
-                            {locked && item.skip_reason && <p className="text-sm">Not done: {item.skip_reason}</p>}
-                            {locked && item.note && <p className="text-muted-foreground text-sm">{item.note}</p>}
+                            {locked && item.skip_reason && (
+                                <p className="text-sm">Not done: {item.skip_reason}</p>
+                            )}
+                            {locked && item.note && (
+                                <p className="text-muted-foreground text-sm">{item.note}</p>
+                            )}
                             {errors[`items.${item.id}`] && (
                                 <p role="alert" className="text-sm text-red-600">
                                     {errors[`items.${item.id}`]}

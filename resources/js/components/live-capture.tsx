@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 interface Props {
     subject: 'item' | 'task';
     id: number;
-    kind: 'item' | 'before' | 'after';
+    kind: 'before' | 'after';
     label: string;
     onDone: () => void;
 }

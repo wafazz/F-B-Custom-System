@@ -32,7 +32,7 @@ class CaptureController extends Controller
         $data = $request->validate([
             'subject' => ['required', Rule::in(['item', 'task'])],
             'id' => ['required', 'integer'],
-            'kind' => ['required', Rule::in($request->input('subject') === 'task' ? ['before', 'after'] : ['item'])],
+            'kind' => ['required', Rule::in(['before', 'after'])],
         ]);
         $this->subject($request, $data['subject'], (int) $data['id']);
 
@@ -60,7 +60,7 @@ class CaptureController extends Controller
         $path = $store->store($request->file('photo'), [
             now()->format('d M Y H:i:s'),
             "{$branch} | {$request->user()->name}",
-            $reference.($claim['kind'] === 'item' ? '' : ' | '.strtoupper($claim['kind'])),
+            $reference.' | '.strtoupper($claim['kind']),
         ]);
 
         $subject->photos()->create([

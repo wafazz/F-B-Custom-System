@@ -60,7 +60,7 @@ class ChecklistTemplateResource extends Resource
             Forms\Components\Repeater::make('items')->relationship()->orderColumn('sort_order')
                 ->schema([
                     Forms\Components\TextInput::make('label')->label('Item')->required()->maxLength(200),
-                    Forms\Components\Toggle::make('photo_required')->label('Live photo required'),
+                    Forms\Components\Toggle::make('photo_required')->label('Before and after photos required'),
                 ])
                 ->minItems(1)->required()->columnSpanFull()->addActionLabel('Add item'),
         ]);

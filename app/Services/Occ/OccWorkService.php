@@ -28,8 +28,8 @@ class OccWorkService
                 $done = (bool) ($answer['is_done'] ?? false);
                 $reason = trim((string) ($answer['skip_reason'] ?? ''));
 
-                if ($done && $item->photo_required && $item->photos->isEmpty()) {
-                    $this->fail("items.{$item->id}", "Take a photo for \"{$item->label}\" before ticking it.");
+                if ($done && $item->photo_required && ($item->photos->where('kind', 'before')->isEmpty() || $item->photos->where('kind', 'after')->isEmpty())) {
+                    $this->fail("items.{$item->id}", "Take the before and after photos for \"{$item->label}\" before ticking it.");
                 }
                 if (! $done && $reason === '') {
                     $this->fail("items.{$item->id}", "Give a reason for not ticking \"{$item->label}\".");

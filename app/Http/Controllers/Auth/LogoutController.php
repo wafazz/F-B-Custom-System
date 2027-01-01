@@ -15,6 +15,6 @@ class LogoutController extends Controller
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
-        return redirect('/');
+        return $request->boolean('switch_account') ? redirect()->route('login') : redirect('/');
     }
 }

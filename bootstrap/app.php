@@ -47,7 +47,14 @@ return Application::configure(basePath: dirname(__DIR__))
                     ], $response->getStatusCode());
                 }
 
-                return inertia('errors/error', ['status' => $response->getStatusCode()])
+                // Lets someone on the wrong account see which one it is and log out.
+                // Only on 403: other errors should not depend on loading the user.
+                $user = $response->getStatusCode() === 403 ? $request->user() : null;
+
+                return inertia('errors/error', [
+                    'status' => $response->getStatusCode(),
+                    'account' => $user ? ['name' => $user->name, 'login' => $user->email ?: $user->phone] : null,
+                ])
                     ->toResponse($request)
                     ->setStatusCode($response->getStatusCode());
             }

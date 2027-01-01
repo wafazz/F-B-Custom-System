@@ -20,6 +20,12 @@ class LeaveService
     public function replacementOptions(User $user): Collection
     {
         $branches = $user->activeBranchIds();
+
+        // Branch-level staff with no active branch must not fall through to the HQ list.
+        if ($branches === [] && $user->hasAnyRole(OccAccess::FLOOR_ROLES)) {
+            return new Collection;
+        }
+
         $query = User::role(User::STAFF_ROLES)->whereKeyNot($user->id)->orderBy('name');
 
         // Branch staff pick from their branch; HQ staff pick from other HQ staff.

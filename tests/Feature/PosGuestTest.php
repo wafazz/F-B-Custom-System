@@ -24,6 +24,15 @@ function posCashier(Branch $branch): User
     return $user;
 }
 
+/** Calls the POS API the way the app does: with a token issued for one branch. */
+function asPos(User $cashier, Branch $branch)
+{
+    // Drop the user resolved by an earlier request, so each call uses its own token.
+    app('auth')->forgetGuards();
+
+    return test()->withToken($cashier->createToken("pos:{$branch->code}", ['pos'])->plainTextToken);
+}
+
 test('phone numbers normalise to E.164 and reject junk', function () {
     expect(PosGuest::normalisePhone('012-345 6789'))->toBe('+60123456789')
         ->and(PosGuest::normalisePhone('+60 12-345 6789'))->toBe('+60123456789')
@@ -37,14 +46,14 @@ test('storing a guest twice with the same phone across branches keeps one record
     $branchB = Branch::factory()->create();
     $cashier = posCashier($branchA);
 
-    $first = $this->actingAs($cashier)->postJson("/api/pos/branches/{$branchA->id}/guests", [
+    $first = asPos($cashier, $branchA)->postJson("/api/pos/branches/{$branchA->id}/guests", [
         'phone' => '012-345 6789',
         'nickname' => 'Ali',
         'marketing_consent' => true,
     ]);
-    $first->assertCreated()->assertJsonPath('existing', false);
+    $first->assertCreated()->assertJsonPath('guest.name', 'Ali')->assertJsonPath('guest.phone', '+60123456789');
 
-    $second = $this->actingAs($cashier)->postJson("/api/pos/branches/{$branchB->id}/guests", [
+    $second = asPos($cashier, $branchB)->postJson("/api/pos/branches/{$branchB->id}/guests", [
         'phone' => '+60123456789',
         'nickname' => 'Different name',
         'marketing_consent' => false,
@@ -62,7 +71,7 @@ test('cashier opt-out stamps the guest so the follow-up job skips them', functio
     $cashier = posCashier($branch);
     $guest = PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => false]);
 
-    $this->actingAs($cashier)
+    asPos($cashier, $branch)
         ->postJson("/api/pos/branches/{$branch->id}/guests/{$guest->id}/opt-out")
         ->assertOk()
         ->assertJsonPath('messages_opted_out', true);
@@ -75,7 +84,7 @@ test('partial digits do not list guests, only a full phone number does', functio
     $cashier = posCashier($branch);
     PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => false]);
 
-    $this->actingAs($cashier)
+    asPos($cashier, $branch)
         ->getJson("/api/pos/branches/{$branch->id}/customers/search?q=2345")
         ->assertOk()
         ->assertJsonCount(0, 'results');
@@ -86,7 +95,7 @@ test('guest is found by phone in member search', function () {
     $cashier = posCashier($branch);
     PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => false]);
 
-    $this->actingAs($cashier)
+    asPos($cashier, $branch)
         ->getJson("/api/pos/branches/{$branch->id}/customers/search?q=0123456789")
         ->assertOk()
         ->assertJsonPath('results.0.kind', 'guest')
@@ -103,7 +112,7 @@ test('walk-in with a guest records the guest on the order and counts the visit',
 
     $guest = PosGuest::create(['phone' => '+60123456789', 'nickname' => 'Ali', 'marketing_consent' => false]);
 
-    $this->actingAs($cashier)->postJson("/api/pos/branches/{$branch->id}/walk-in", [
+    asPos($cashier, $branch)->postJson("/api/pos/branches/{$branch->id}/walk-in", [
         'order_type' => 'pickup',
         'payment_method' => 'cash',
         'pos_guest_id' => $guest->id,
@@ -113,4 +122,16 @@ test('walk-in with a guest records the guest on the order and counts the visit',
     expect(Order::firstWhere('branch_id', $branch->id)->pos_guest_id)->toBe($guest->id)
         ->and($guest->fresh()->visit_count)->toBe(1)
         ->and($guest->fresh()->last_visit_at)->not->toBeNull();
+});
+
+test('the POS API refuses a web session and a token for another branch', function () {
+    $branch = Branch::factory()->create();
+    $other = Branch::factory()->create();
+    $cashier = posCashier($branch);
+    $url = "/api/pos/branches/{$branch->id}/customers/search?q=0123456789";
+
+    asPos($cashier, $other)->getJson($url)->assertForbidden();
+
+    app('auth')->forgetGuards();
+    $this->withoutToken()->actingAs($cashier)->getJson($url)->assertForbidden();
 });

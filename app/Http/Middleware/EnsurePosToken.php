@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\Branch;
 use Closure;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -19,7 +20,8 @@ class EnsurePosToken
         $user = $request->user();
         $token = $user?->currentAccessToken();
 
-        if (! $token || ! in_array('pos', (array) $token->abilities, true)) {
+        // A web session carries a TransientToken, which has no name or abilities.
+        if (! $token instanceof PersonalAccessToken || ! in_array('pos', (array) $token->abilities, true)) {
             abort(403, 'POS token required.');
         }
 
@@ -29,6 +31,10 @@ class EnsurePosToken
         $tokenBranchCode = $m[1];
 
         $branch = $request->route('branch');
+        // Stays a raw id when the controller method does not type-hint Branch.
+        if ($branch !== null && ! $branch instanceof Branch) {
+            $branch = (new Branch)->resolveRouteBinding($branch) ?? abort(404);
+        }
         if ($branch instanceof Branch && $branch->code !== $tokenBranchCode) {
             abort(403, 'Token branch mismatch.');
         }

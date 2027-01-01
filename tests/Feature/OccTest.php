@@ -288,3 +288,16 @@ it('lets the owner close a leave request the replacement never answered', functi
     $this->actingAs($owner)->post("/staff/leave/{$leave->id}/reject", ['reason' => 'No answer'])->assertRedirect();
     expect($leave->fresh()->status)->toBe('rejected');
 });
+
+it('offers logout on a 403 page and sends the person to login', function () {
+    $customer = occUser('customer');
+    foreach (['/staff', '/admin'] as $url) {
+        $this->actingAs($customer)->get($url)->assertForbidden()
+            ->assertInertia(fn ($page) => $page->component('errors/error')->where('status', 403)->where('account.name', $customer->name));
+    }
+
+    $this->post('/logout', ['switch_account' => true])->assertRedirect(route('login'));
+    $this->assertGuest();
+
+    $this->actingAs($customer)->post('/logout')->assertRedirect('/');
+});

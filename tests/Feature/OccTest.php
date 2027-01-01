@@ -91,14 +91,18 @@ it('needs a reason for unticked items and a photo before ticking', function () {
     $this->actingAs($staff)->post("/staff/checklists/{$run->id}", ['items' => [$item->id => ['is_done' => false]]])
         ->assertSessionHasErrors("items.{$item->id}");
 
-    capture($staff, 'item', $item->id, 'item')->assertOk();
+    // One photo is not enough: both before and after are needed.
+    capture($staff, 'item', $item->id, 'before')->assertOk();
+    $this->actingAs($staff)->post("/staff/checklists/{$run->id}", ['items' => [$item->id => ['is_done' => true]]])
+        ->assertSessionHasErrors("items.{$item->id}");
+    capture($staff, 'item', $item->id, 'after')->assertOk();
     $this->actingAs($staff)->post("/staff/checklists/{$run->id}", ['items' => [$item->id => ['is_done' => true]]])
         ->assertSessionHasNoErrors();
 
     expect($run->fresh()->submitted_by)->toBe($staff->id)->and($run->fresh()->is_late)->toBeFalse();
     Storage::disk('local')->assertExists($item->photos()->first()->path);
     // Locked once submitted.
-    $this->actingAs($staff)->postJson('/staff/capture/token', ['subject' => 'item', 'id' => $item->id, 'kind' => 'item'])->assertForbidden();
+    $this->actingAs($staff)->postJson('/staff/capture/token', ['subject' => 'item', 'id' => $item->id, 'kind' => 'before'])->assertForbidden();
 });
 
 it('marks missed checklists late and alerts the owner and extra receivers once', function () {
@@ -123,7 +127,7 @@ it('keeps branches apart and blocks customers', function () {
 
     $this->actingAs($outsider)->get("/staff/checklists/{$run->id}")->assertForbidden();
     $this->actingAs($outsider)->post("/staff/checklists/{$run->id}", ['items' => [1 => ['is_done' => true]]])->assertForbidden();
-    $this->actingAs($outsider)->postJson('/staff/capture/token', ['subject' => 'item', 'id' => $run->items()->first()->id, 'kind' => 'item'])->assertForbidden();
+    $this->actingAs($outsider)->postJson('/staff/capture/token', ['subject' => 'item', 'id' => $run->items()->first()->id, 'kind' => 'before'])->assertForbidden();
     $this->actingAs($customer)->get('/staff')->assertForbidden();
 });
 
@@ -162,7 +166,7 @@ it('uses each capture token once and only for its owner', function () {
     $staff = occUser('barista', $this->branch);
     $colleague = occUser('barista', $this->branch);
     $id = $run->items()->first()->id;
-    $token = $this->actingAs($staff)->postJson('/staff/capture/token', ['subject' => 'item', 'id' => $id, 'kind' => 'item'])->json('token');
+    $token = $this->actingAs($staff)->postJson('/staff/capture/token', ['subject' => 'item', 'id' => $id, 'kind' => 'before'])->json('token');
     $send = fn (User $u) => $this->actingAs($u)->post('/staff/capture', ['token' => $token, 'photo' => UploadedFile::fake()->image('c.jpg', 640, 480)], ['Accept' => 'application/json']);
 
     $send($colleague)->assertStatus(422);

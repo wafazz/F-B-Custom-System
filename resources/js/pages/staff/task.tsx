@@ -36,7 +36,7 @@ export default function StaffTask({ task, errors }: { task: Task; errors: Record
     }
 
     return (
-        <StaffLayout title={task.name}>
+        <StaffLayout title={task.name} back={{ href: '/staff', label: 'Today' }}>
             <Head title={task.name} />
             <p className="text-muted-foreground text-sm">
                 {task.branch} · due {task.due}
@@ -60,7 +60,7 @@ export default function StaffTask({ task, errors }: { task: Task; errors: Record
                 <>
                     {task.needs_photos &&
                         (['before', 'after'] as const).map((kind) => (
-                            <section key={kind} className="border-border space-y-2 rounded-md border p-3">
+                            <section key={kind} className="border-border bg-card space-y-2 rounded-md border p-3">
                                 <h2 className="text-sm font-semibold">
                                     {kind === 'before' ? '1. Before photo' : '2. After photo'}
                                     {task[kind] > 0 && <span className="font-normal"> · saved</span>}

@@ -49,7 +49,7 @@ export default function StaffLeave({ types, replacements, requests }: Props) {
         <StaffLayout title="Leave">
             <Head title="Leave" />
 
-            <form onSubmit={submit} className="border-border space-y-3 rounded-md border p-3">
+            <form onSubmit={submit} className="border-border bg-card space-y-3 rounded-md border p-3">
                 <Field label="Leave type" error={form.errors.type}>
                     <select className={input} value={form.data.type} onChange={(e) => form.setData('type', e.target.value)}>
                         {Object.entries(types).map(([value, label]) => (
@@ -93,7 +93,7 @@ export default function StaffLeave({ types, replacements, requests }: Props) {
                 {requests.length === 0 && <p className="text-muted-foreground text-sm">No leave request yet.</p>}
                 <ul className="space-y-2">
                     {requests.map((r) => (
-                        <li key={r.id} className="border-border rounded-md border p-3 text-sm">
+                        <li key={r.id} className="border-border bg-card rounded-md border p-3 text-sm">
                             <p className="font-medium">
                                 {r.type} · {r.from} to {r.to}
                             </p>

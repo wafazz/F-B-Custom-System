@@ -315,3 +315,13 @@ it('creates missing staff roles on migrate without touching existing ones', func
         ->and(Role::findByName('barista', 'web')->permissions()->count())->toBe($permissions);
     $this->actingAs($staff)->get('/staff/leave')->assertOk();
 });
+
+it('shows who is signed in on staff pages and flags staff with no branch', function () {
+    $this->actingAs(occUser('branch_manager', $this->branch))->get('/staff')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('staff.role', 'Branch manager')
+            ->where('staff.branches', [$this->branch->name])->where('staff.needs_branch', false));
+    $this->actingAs(occUser('barista'))->get('/staff/leave')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('staff.branches', [])->where('staff.needs_branch', true));
+    $this->actingAs(occUser('hq_admin'))->get('/staff')->assertOk()
+        ->assertInertia(fn ($page) => $page->where('staff.role', 'HQ admin')->where('staff.needs_branch', false));
+});

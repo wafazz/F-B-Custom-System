@@ -50,7 +50,7 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
     }
 
     return (
-        <StaffLayout title={run.name}>
+        <StaffLayout title={run.name} back={{ href: '/staff', label: 'Today' }}>
             <Head title={run.name} />
             <p className="text-muted-foreground text-sm">
                 {run.branch} · {run.date} · deadline {run.deadline}
@@ -69,7 +69,7 @@ export default function StaffChecklist({ run, errors }: { run: Run; errors: Reco
                     const answer = answers[item.id];
                     const needsPhoto = item.photo_required && item.photos === 0;
                     return (
-                        <li key={item.id} className="border-border space-y-2 rounded-md border p-3">
+                        <li key={item.id} className="border-border bg-card space-y-2 rounded-md border p-3">
                             <label className="flex min-h-11 items-center gap-3">
                                 <input
                                     type="checkbox"

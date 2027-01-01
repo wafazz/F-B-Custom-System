@@ -46,7 +46,7 @@ function Request({ row }: { row: Row }) {
     }
 
     return (
-        <article className="border-border space-y-2 rounded-md border p-3 text-sm">
+        <article className="border-border bg-card space-y-2 rounded-md border p-3 text-sm">
             <h2 className="font-semibold">{row.name}</h2>
             <p>
                 {row.type} · {row.from} to {row.to}
